@@ -22,6 +22,11 @@ export interface DeviceNative {
     credentialId?: string;
     /** in the object only: `password` is encrypted. 1.x wrote it as plain text, without this flag */
     encrypted?: boolean;
+    /**
+     * in memory only: the stored password could not be decrypted (another system secret). It is written back as it
+     * is until a new password is entered, and the camera is not contacted: every try would be a wrong login.
+     */
+    undecryptable?: string;
     snapshotUrl?: string;
     /** RTSP URL of the first profile that has one; user and password are added when ffmpeg uses it (1.x stored them in it) */
     majorStreamUrl?: string;
@@ -57,6 +62,8 @@ export interface OnvifCam extends Cam {
     ip?: string;
     /** the credential user and password were taken from: written into the native instead of the password */
     credentialId?: string;
+    /** the camera refused the login while connecting (the library reports it only as "warning") */
+    loginError?: string;
 }
 
 export interface InitDeviceOptions {

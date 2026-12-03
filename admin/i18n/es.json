@@ -68,5 +68,6 @@
     "Snapshots with ffmpeg from the main stream (high resolution)": "Instantáneas con ffmpeg del flujo principal (alta resolución)",
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "También para cámaras con URL de instantánea. Necesita más CPU y tarda más",
     "Snapshot server": "Servidor de instantáneas",
-    "Web adapter": "Adaptador web"
+    "Web adapter": "Adaptador web",
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "El inicio de sesión está guardado, pero la cámara lo rechaza o no responde. Los detalles están en el registro."
 }

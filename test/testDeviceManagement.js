@@ -50,7 +50,10 @@ function setup() {
       calls.push(['addCamera', ip, port, login]);
       return { name: 'New camera' };
     },
-    changeLogin: async (id, login) => calls.push(['changeLogin', id, login]),
+    changeLogin: async (id, login) => {
+      calls.push(['changeLogin', id, login]);
+      return true;
+    },
     refreshCamera: async (id) => id === 'cam_80',
     removeCamera: async (id) => calls.push(['removeCamera', id]),
     discoverCameras: async () => ['Found camera'],
@@ -143,6 +146,17 @@ describe('Device manager', () => {
     assert.equal(ctx.forms[0].options.data.password, '');
     assert.deepEqual(calls[0], ['changeLogin', 'cam_80', { user: 'new', password: '', credentialId: 'system.credentials.cams' }]);
     assert.equal(result.update.id, 'cam_80');
+    assert.equal(ctx.messages.length, 0);
+  });
+
+  it('says so if the camera refuses the new login', async () => {
+    const { adapter, dm } = setup();
+    adapter.changeLogin = async () => false;
+    const [cam] = await loadCards(dm);
+    const ctx = context({ user: 'admin', password: 'wrong', credentialId: '' });
+    await cam.actions.find((a) => a.id === 'login').handler('cam_80', ctx);
+    assert.match(ctx.messages[0].en, /the camera refuses it or does not answer/);
+    assert.match(ctx.messages[0].de, /Kamera lehnt sie ab/);
   });
 
   it('deletes a camera and refreshes only a connected one', async () => {

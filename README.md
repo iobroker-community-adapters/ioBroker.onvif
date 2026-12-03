@@ -349,6 +349,8 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) The port of the snapshot server is reported to the used resources of js-controller 8
 - (GermanBluefox) Added a web extension: the snapshots can be served by the web adapter, with its HTTPS and login
 - (GermanBluefox) New layout of the settings: tabs "Discovery", "Snapshots" and "Cameras"; "high resolution" applies to all snapshots and is always shown
+- (GermanBluefox) A camera that refuses the login is no longer asked every 30 seconds, which kept Reolink cameras locked: the next try is after 5 minutes, then after up to an hour. Snapshots are not requested meanwhile; discovery and manual search no longer add such a camera
+- (GermanBluefox) A camera password that cannot be decrypted is no longer overwritten with an empty one
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

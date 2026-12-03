@@ -68,5 +68,6 @@
     "Snapshots with ffmpeg from the main stream (high resolution)": "使用 ffmpeg 从主码流截取快照（高分辨率）",
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "也适用于具有快照 URL 的摄像头。占用更多 CPU，耗时更长",
     "Snapshot server": "快照服务器",
-    "Web adapter": "Web 适配器"
+    "Web adapter": "Web 适配器",
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "登录信息已保存，但摄像头拒绝了它或没有响应。详细信息见日志。"
 }

@@ -9,6 +9,53 @@ export function maskPassword(password: string | undefined): string | undefined {
     return replaced;
 }
 
+/**
+ * The camera refused user and password, or it is locked because of too many wrong logins (Reolink: "The device is
+ * locked because of entering wrong username/password many times"). Every further request is one more wrong login.
+ *
+ * @param error an error of the onvif library, or the text of its "warning" event
+ */
+export function isLoginError(error: unknown): boolean {
+    return /\b401\b|not ?authori[sz]ed|authenticat|wrong user ?name|password|device is locked/i.test(errorText(error));
+}
+
+/**
+ * Some cameras refuse a login with an HTML page ("Access Error: 401 -- Unauthorized"), which the onvif library reports
+ * only as "Wrong ONVIF SOAP response": the 401 is added to the message, so that `isLoginError` knows it.
+ *
+ * @param error the error the library passed to the callback
+ * @param xml the answer of the camera, the third argument of the callback
+ */
+export function withLoginHint<T>(error: T, xml: unknown): T {
+    if (
+        error &&
+        typeof error === 'object' &&
+        'message' in error &&
+        typeof xml === 'string' &&
+        !isLoginError(error) &&
+        /\b401\b|unauthori[sz]ed/i.test(xml)
+    ) {
+        error.message = `${String(error.message)} (401 Unauthorized)`;
+    }
+    return error;
+}
+
+/**
+ * The message of an error (also of one from another realm, where `instanceof Error` fails), or the text itself;
+ * '' for anything else.
+ *
+ * @param error an error, a text or nothing
+ */
+export function errorText(error: unknown): string {
+    if (typeof error === 'string') {
+        return error;
+    }
+    if (error && typeof error === 'object' && 'message' in error) {
+        return String(error.message);
+    }
+    return '';
+}
+
 // toLong taken from NPM package 'ip'
 export function toLong(ip: string): number {
     let ipl = 0;

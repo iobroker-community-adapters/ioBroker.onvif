@@ -32,7 +32,7 @@ import type {
     SnapshotRequest,
     UsedResourcesApi,
 } from './lib/types';
-import { generateRange, maskPassword } from './lib/utils';
+import { errorText, generateRange, isLoginError, maskPassword, withLoginHint } from './lib/utils';
 
 /**
  * The commands onMessage answers, for the answer of `help`; `write`: the command has an effect beyond returning
@@ -107,6 +107,25 @@ const CAM_ERROR_LOG_THROTTLE_MS = 30 * 1000;
 // churn the library recovers from, not a dead loop. Only errors NOT in this list mean the
 // pull loop stopped for good (unplugged/rebooted) and the watchdog has to rebuild.
 const RETRY_ERROR_CODES = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREACH'];
+// A camera that refused the login is left alone this long, doubled after every new refusal up to the maximum. Every
+// request is one more wrong login: Reolink locks itself after a few, and a try every 30 s keeps it locked for good.
+const LOGIN_RETRY_MS = 5 * 60 * 1000;
+const LOGIN_RETRY_MAX_MS = 60 * 60 * 1000;
+
+/** fetchCameraInfos stops at the first refused login */
+class LoginRejectedError extends Error {}
+
+/**
+ * In fetchCameraInfos, the first thing in the catch of a request: a refused login ends it, every further request
+ * would be one more wrong login.
+ *
+ * @param error the error of the request
+ */
+function stopOnLoginError(error: unknown): void {
+    if (isLoginError(error)) {
+        throw new LoginRejectedError(errorText(error));
+    }
+}
 
 /** The expected shape of a WS-Discovery reply as xml2js parses it (namespaces stripped, text in `payload`) */
 interface XmlText {
@@ -131,11 +150,13 @@ interface DiscoveryReply {
  * Calls a callback based method of the onvif library and returns its data as a promise, like util.promisify:
  * rejects with the error, resolves with the first value after it.
  */
-function onvifRequest<T = unknown>(call: (callback: (err: unknown, data?: T) => void) => void): Promise<T> {
+function onvifRequest<T = unknown>(
+    call: (callback: (err: unknown, data?: T, xml?: unknown) => void) => void,
+): Promise<T> {
     return new Promise<T>((resolve, reject) => {
         // like promisify: reject with whatever the library passes as error (Discovery.probe passes an array)
         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
-        call((err, data) => (err ? reject(err) : resolve(data as T)));
+        call((err, data, xml) => (err ? reject(withLoginHint(err, xml)) : resolve(data as T)));
     });
 }
 
@@ -143,6 +164,10 @@ export class Onvif extends utils.Adapter {
     /** the cameras connected since the start, by device id: user and password usable (decrypted) */
     public deviceNatives: Record<string, DeviceNative> = {};
     private readonly snapshotRequests = new WeakMap<DeviceNative, SnapshotRequest>();
+    /** cameras that refused the login, by device id: not contacted again before `until` */
+    private readonly loginBlocked = new Map<string, { failures: number; until: number }>();
+    /** cameras whose infos were read since the start: one connected only later reads them then */
+    private readonly infosRead = new Set<string>();
     /** the connected cameras by hostname (and by IP after a reconnect) */
     private devices: Record<string, OnvifCam> = {};
     /** names of the cameras the discovery of the message `discover` added */
@@ -218,10 +243,13 @@ export class Onvif extends utils.Adapter {
             }
             if (this.isIgnored(native.ip) || this.isIgnored(native.hostname)) {
                 this.log.info(`Skip device ${native.ip} because it is in the ignore list`);
-                const connectionObj = await this.getObjectAsync(`${native.id}.connection`);
-                if (connectionObj) {
-                    await this.setState(`${native.id}.connection`, false, true);
-                }
+                await this.setDisconnected(native.id);
+                continue;
+            }
+            if (native.undecryptable && !native.password) {
+                // known to the device manager, where a new password can be entered; not contacted before
+                this.deviceNatives[native.id] = native;
+                await this.setDisconnected(native.id);
                 continue;
             }
             const camObj = await this.initDevice({
@@ -240,7 +268,9 @@ export class Onvif extends utils.Adapter {
                     const code = err?.code || '';
                     const networkErrors = ['EHOSTUNREACH', 'ECONNREFUSED', 'ETIMEDOUT', 'ENETUNREACH'];
 
-                    if (networkErrors.includes(code)) {
+                    if (isLoginError(err)) {
+                        this.loginRejected(native.id, native.user, !!native.password, err);
+                    } else if (networkErrors.includes(code)) {
                         this.log.warn(`Device ${native.ip}:${native.port} is unreachable (${code})`);
                     } else {
                         this.log.error(`Error initializing device ${native.ip}:${native.port}: ${String(err)}`);
@@ -249,6 +279,7 @@ export class Onvif extends utils.Adapter {
                     }
                     return null;
                 });
+            let cameraNative: DeviceNative | undefined;
             if (camObj) {
                 this.devices[camObj.hostname] = camObj;
                 await this.setObjectNotExistsAsync(`${native.id}.events`, {
@@ -258,11 +289,19 @@ export class Onvif extends utils.Adapter {
                     },
                     native: {},
                 });
-                await this.attachCamEvents({ native }, camObj);
-
-                this.devices[camObj.hostname] = camObj;
-                const cameraNative = await this.fetchCameraInfos(camObj, { address: native.ip });
-                this.deviceNatives[native.id] = cameraNative;
+                // the infos first: a refused login ends there, before the event loop tries once more
+                cameraNative = await this.fetchCameraInfos(camObj, { address: native.ip });
+                if (cameraNative) {
+                    this.deviceNatives[native.id] = cameraNative;
+                    await this.attachCamEvents({ native }, camObj);
+                } else {
+                    this.loginRejected(native.id, native.user, !!native.password, camObj.loginError);
+                }
+            }
+            if (!cameraNative && this.loginBlocked.has(native.id)) {
+                // the watchdog tries again after the wait, the device manager can change the login before
+                this.deviceNatives[native.id] = native;
+                await this.setDisconnected(native.id);
             }
         }
 
@@ -365,8 +404,13 @@ export class Onvif extends utils.Adapter {
             try {
                 native.password = stored.password ? this.decrypt(stored.password) : '';
             } catch (e) {
-                this.log.error(`Cannot decrypt the password of the camera ${native.id}: ${(e as Error).message}`);
+                // e.g. the objects were moved to a system with another secret. The stored value is kept: one day
+                // it may be readable again, and a camera is not contacted with a wrong password
+                this.log.error(
+                    `Cannot decrypt the password of the camera ${native.id}: ${(e as Error).message}. Enter it again in the tab "Cameras" of the instance settings`,
+                );
                 native.password = '';
+                native.undecryptable = stored.password;
             }
         } else {
             // 1.x put user and password in front of the host: `rtsp://user:password@`
@@ -392,12 +436,65 @@ export class Onvif extends utils.Adapter {
      * @param native the native the runtime uses
      */
     public storedNative(native: DeviceNative): DeviceNative {
+        const { undecryptable, ...rest } = native;
+        let password = '';
+        if (!native.credentialId) {
+            // a password that could not be decrypted stays as it is until a new one is entered
+            password = native.password ? this.encrypt(native.password) : undecryptable || '';
+        }
         return {
-            ...native,
-            password: native.password && !native.credentialId ? this.encrypt(native.password) : '',
+            ...rest,
+            password,
             credentialId: native.credentialId || '',
             encrypted: true,
         };
+    }
+
+    /**
+     * The camera refused user and password, or it is locked because of too many wrong logins: no new try before the
+     * wait is over (5 minutes, doubled after every refusal up to an hour).
+     *
+     * @param deviceId device id
+     * @param user the user that was refused
+     * @param hasPassword whether a password was sent
+     * @param error what the camera answered
+     */
+    private loginRejected(deviceId: string, user: string | undefined, hasPassword: boolean, error: unknown): void {
+        const now = Date.now();
+        const blocked = this.loginBlocked.get(deviceId);
+        if (blocked && now < blocked.until) {
+            // the same refusal once more (event loop and infos at the same time): already waiting
+            return;
+        }
+        const failures = (blocked?.failures || 0) + 1;
+        const wait = Math.min(LOGIN_RETRY_MS * 2 ** (failures - 1), LOGIN_RETRY_MAX_MS);
+        this.loginBlocked.set(deviceId, { failures, until: now + wait });
+        const reason = errorText(error);
+        this.log.warn(
+            `The camera ${deviceId} refuses the login with user "${user || ''}" ${hasPassword ? 'and its password' : 'and no password'}${reason ? ` (${reason})` : ''}. Next try in ${Math.round(wait / 60000)} minutes; set user and password of the camera in the tab "Cameras" of the instance settings`,
+        );
+        void this.setDisconnected(deviceId);
+    }
+
+    /**
+     * The camera refused the login, and the wait before the next try is not over.
+     *
+     * @param deviceId device id
+     */
+    private isLoginBlocked(deviceId: string): boolean {
+        const blocked = this.loginBlocked.get(deviceId);
+        return !!blocked && Date.now() < blocked.until;
+    }
+
+    /**
+     * Set the state `connection` of a camera to false, if the camera has one.
+     *
+     * @param deviceId device id
+     */
+    private async setDisconnected(deviceId: string): Promise<void> {
+        if (await this.getObjectAsync(`${deviceId}.connection`)) {
+            await this.setState(`${deviceId}.connection`, false, true);
+        }
     }
 
     /**
@@ -452,7 +549,13 @@ export class Onvif extends utils.Adapter {
         cam.on('event', this.processEvent.bind(this, device));
         // Any successful response proves the loop is alive again and restores the connection state
         // after a non-retryable outage. lastActivity itself is updated in initDevice's rawResponse.
-        cam.on('rawResponse', () => {
+        // A SOAP fault ("The device is locked ...") is a response too, but no success.
+        cam.on('rawResponse', (_xml: string, statusCode?: number) => {
+            if (statusCode && statusCode >= 400) {
+                return;
+            }
+            // the event loop needs the login: an answer confirms it
+            this.loginBlocked.delete(device.native.id);
             if (!cam.connected) {
                 cam.connected = true;
                 void this.setState(`${device.native.id}.connection`, true, true);
@@ -466,7 +569,11 @@ export class Onvif extends utils.Adapter {
             // Throttle the flood the library's ~10ms retry backoff produces. Retryable errors
             // ("socket hang up" etc.) are normal churn the library recovers from, so keep them out
             // of the warn log; a non-retryable error means the loop is dead and belongs in warn.
-            if (now - (cam.lastErrorLog as number) > CAM_ERROR_LOG_THROTTLE_MS) {
+            if (isLoginError(error)) {
+                // the loop has stopped (not retryable); without the listener a late answer does not restart it
+                cam.removeAllListeners('event');
+                this.loginRejected(device.native.id, cam.username, !!cam.password, error);
+            } else if (now - (cam.lastErrorLog as number) > CAM_ERROR_LOG_THROTTLE_MS) {
                 if (cam.lastErrorRetryable) {
                     this.log.debug(`Event churn for ${device.native.id}: ${message}`);
                 } else {
@@ -500,6 +607,22 @@ export class Onvif extends utils.Adapter {
                     return;
                 }
                 const camNative = this.deviceNatives[deviceId];
+                if (camNative.undecryptable && !camNative.password) {
+                    // waits for a new password in the device manager
+                    continue;
+                }
+                const blocked = this.loginBlocked.get(deviceId);
+                if (blocked) {
+                    if (Date.now() < blocked.until) {
+                        this.log.debug(
+                            `Camera ${deviceId} refused the login, next try in ${Math.round((blocked.until - Date.now()) / 1000)}s`,
+                        );
+                    } else {
+                        this.log.info(`Trying the login of the camera ${deviceId} again`);
+                        await this.rebuildCamera(deviceId);
+                    }
+                    continue;
+                }
                 const cam = this.devices[camNative.ip] || this.devices[camNative.hostname];
                 const lastActivity = cam && cam.lastActivity ? cam.lastActivity : 0;
                 const lastError = cam && cam.lastError ? cam.lastError : 0;
@@ -530,10 +653,10 @@ export class Onvif extends utils.Adapter {
      * Recreate the onvif Cam instance for a device. This re-runs connect and creates a
      * fresh pull-point subscription, recovering an event loop that stopped after a reboot.
      */
-    private async rebuildCamera(deviceId: string): Promise<void> {
+    private async rebuildCamera(deviceId: string): Promise<boolean> {
         const camNative = this.deviceNatives[deviceId];
-        if (!camNative || this.isIgnored(camNative.ip)) {
-            return;
+        if (!camNative || this.isIgnored(camNative.ip) || (camNative.undecryptable && !camNative.password)) {
+            return false;
         }
         const oldCam = this.devices[camNative.ip] || this.devices[camNative.hostname];
         if (oldCam) {
@@ -548,7 +671,11 @@ export class Onvif extends utils.Adapter {
             password: camNative.password,
             credentialId: camNative.credentialId,
         }).catch((error: InitDeviceError) => {
-            this.log.warn(`Reconnect to ${deviceId} failed: ${String(error.err)}`);
+            if (isLoginError(error.err)) {
+                this.loginRejected(deviceId, camNative.user, !!camNative.password, error.err);
+            } else {
+                this.log.warn(`Reconnect to ${deviceId} failed: ${String(error.err)}`);
+            }
             return null;
         });
         // Adapter may have been unloaded while initDevice was awaiting. Do not resurrect it.
@@ -556,11 +683,11 @@ export class Onvif extends utils.Adapter {
             if (newCam) {
                 newCam.removeAllListeners();
             }
-            return;
+            return false;
         }
         if (!newCam) {
             void this.setState(`${deviceId}.connection`, false, true);
-            return;
+            return false;
         }
         // Drop any stale alias still pointing at the old Cam (hostname differing from ip).
         if (oldCam && oldCam.hostname && oldCam.hostname !== newCam.hostname) {
@@ -568,9 +695,19 @@ export class Onvif extends utils.Adapter {
         }
         this.devices[newCam.hostname] = newCam;
         this.devices[camNative.ip] = newCam;
+        if (!this.infosRead.has(deviceId)) {
+            // connected for the first time since the start: it refused the login or did not answer then
+            const native = await this.fetchCameraInfos(newCam, { address: camNative.ip });
+            if (!native) {
+                this.loginRejected(deviceId, newCam.username, !!newCam.password, newCam.loginError);
+                return false;
+            }
+            this.deviceNatives[deviceId] = native;
+        }
         await this.attachCamEvents({ native: camNative }, newCam);
         void this.setState(`${deviceId}.connection`, true, true);
         this.log.info(`Reconnected to ${deviceId}`);
+        return true;
     }
 
     /**
@@ -875,13 +1012,17 @@ export class Onvif extends utils.Adapter {
                         const native = await this.addConnectedCamera(newCam, rinfo.address);
                         this.discoveredDevices.push(native.name);
                     })
-                    .catch((error: InitDeviceError) => {
+                    .catch((error: InitDeviceError | Error) => {
+                        // initDevice rejects with { err, data, xml }, addConnectedCamera with an Error
+                        const failure = 'err' in error ? error : { err: error };
                         this.log.error(
                             `Failed to login to ${rinfo.address}:${port} with ${this.config.user}:${maskPassword(this.config.pass)}`,
                         );
-                        this.log.error(`Error ${String(error.err)}`);
-                        this.log.debug(`${error.err.stack}`);
-                        this.log.info(`Data: ${JSON.stringify(error.data)} xml: ${error.xml}`);
+                        this.log.error(`Error ${String(failure.err)}`);
+                        this.log.debug(`${failure.err?.stack}`);
+                        if ('data' in failure) {
+                            this.log.info(`Data: ${JSON.stringify(failure.data)} xml: ${failure.xml}`);
+                        }
                     });
             });
         });
@@ -904,54 +1045,95 @@ export class Onvif extends utils.Adapter {
      */
     private async addConnectedCamera(cam: OnvifCam, address: string): Promise<DeviceNative> {
         const native = await this.fetchCameraInfos(cam, { address });
+        if (!native) {
+            // not created: a camera without a working login would only collect wrong logins
+            throw new Error(`The camera refuses the login: ${cam.loginError}`);
+        }
         this.deviceNatives[native.id] = native;
         this.devices[cam.hostname] = cam;
         await this.attachCamEvents({ native }, cam);
         return native;
     }
 
-    private async fetchCameraInfos(cam: OnvifCam, rinfo: { address: string }): Promise<DeviceNative> {
+    /**
+     * Read everything from the camera and write it into its device (created if new).
+     *
+     * @param cam the connected camera
+     * @param rinfo where it answered from
+     * @param rinfo.address its IP address
+     * @returns its native, or undefined if the camera refused the login: then nothing is written, and
+     *     `cam.loginError` says why
+     */
+    private async fetchCameraInfos(cam: OnvifCam, rinfo: { address: string }): Promise<DeviceNative | undefined> {
+        if (cam.loginError) {
+            return undefined;
+        }
+        try {
+            const native = await this.readCameraInfos(cam, rinfo);
+            this.infosRead.add(native.id);
+            this.loginBlocked.delete(native.id);
+            return native;
+        } catch (e) {
+            if (e instanceof LoginRejectedError) {
+                cam.loginError = e.message;
+                return undefined;
+            }
+            throw e;
+        }
+    }
+
+    private async readCameraInfos(cam: OnvifCam, rinfo: { address: string }): Promise<DeviceNative> {
         this.log.debug(`Fetch camera infos for ${cam.hostname}:${cam.port}`);
         const timeDate = await onvifRequest<Date>(callback => cam.getSystemDateAndTime(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get SystemDateAndTime');
             this.log.error(e);
         });
         const deviceInformation = await onvifRequest<DeviceInformation>(callback =>
             cam.getDeviceInformation(callback),
         ).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get DeviceInformation');
             this.log.error(e);
         });
         const deviceProfiles = await onvifRequest<CamProfileData[]>(callback => cam.getProfiles(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get Profiles');
             this.log.error(e);
         });
         const deviceCapabilities = await onvifRequest(callback => cam.getCapabilities(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get Capabilities');
             this.log.error(e);
         });
         const deviceServices = await onvifRequest(callback => cam.getServices(true, callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get Services');
             this.log.error(e);
         });
         const deviceServicesCapabilities = await onvifRequest(callback => cam.getServiceCapabilities(callback)).catch(
             e => {
+                stopOnLoginError(e);
                 this.log.error('Failed to get ServiceCapabilities');
                 this.log.error(e);
             },
         );
         const scopes = await onvifRequest(callback => cam.getScopes(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get Scopes');
             this.log.error(e);
         });
         const videoSources = await onvifRequest(callback => cam.getVideoSources(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.error('Failed to get VideoSources');
             this.log.error(e);
         });
         const status = await onvifRequest(callback => cam.getStatus(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.debug(`No status found for ${cam.hostname}:${cam.port} ${e}`);
         });
         const presets = await onvifRequest(callback => cam.getPresets(callback)).catch(e => {
+            stopOnLoginError(e);
             this.log.debug(`No presets found for ${cam.hostname}:${cam.port} ${e}`);
         });
         let snapshotUrl = '';
@@ -969,6 +1151,7 @@ export class Onvif extends utils.Adapter {
                     // and every profile gets the snapshot URL of the active source.
                     cam.getSnapshotUri({ ProfileToken: profile.$.token } as { profileToken?: string }, callback),
                 ).catch(e => {
+                    stopOnLoginError(e);
                     const camKey = `${cam.hostname}:${cam.port}`;
                     if (this.noSnapshotLogged.has(camKey)) {
                         this.log.debug(`${camKey} ${profile.name} No snapshot url available, using ffmpeg fallback`);
@@ -1006,6 +1189,7 @@ export class Onvif extends utils.Adapter {
                         callback,
                     ),
                 ).catch(e => {
+                    stopOnLoginError(e);
                     this.log.warn(`${cam.hostname}:${cam.port} No livestream tcp url available: ${e}`);
                     return undefined;
                 });
@@ -1015,6 +1199,7 @@ export class Onvif extends utils.Adapter {
                         callback,
                     ),
                 ).catch(e => {
+                    stopOnLoginError(e);
                     this.log.warn(`${cam.hostname}:${cam.port} No livestream udp url available: ${e}`);
                     return undefined;
                 });
@@ -1024,6 +1209,7 @@ export class Onvif extends utils.Adapter {
                         callback,
                     ),
                 ).catch(e => {
+                    stopOnLoginError(e);
                     this.log.warn(`${cam.hostname}:${cam.port} No livestream udp multi url available: ${e}`);
                     return undefined;
                 });
@@ -1033,6 +1219,7 @@ export class Onvif extends utils.Adapter {
                         callback,
                     ),
                 ).catch(e => {
+                    stopOnLoginError(e);
                     this.log.warn(`${cam.hostname}:${cam.port} No livestream http url available: ${e}`);
                     return undefined;
                 });
@@ -1223,16 +1410,29 @@ export class Onvif extends utils.Adapter {
                     timeout: 5000,
                 },
                 function (this: OnvifCam, err: Error | null, data?: unknown, xml?: string) {
-                    if (err) {
+                    // connect() connects even if the camera refused GetProfiles and GetVideoSources
+                    const failure = withLoginHint(err, xml) || (this.loginError ? new Error(this.loginError) : null);
+                    if (failure) {
                         // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- the callers read err, data and xml
-                        reject({ err, data, xml });
+                        reject({ err: failure, data, xml });
+                        return;
                     }
                     resolve(this);
                 },
             );
             cam.credentialId = device.credentialId;
-            cam.on('rawResponse', (data: string) => {
-                // Every successful pull/renew response marks the camera as alive for the watchdog.
+            cam.on('warning', (message: unknown) => {
+                if (isLoginError(message)) {
+                    cam.loginError = String(message);
+                }
+            });
+            cam.on('rawResponse', (data: string, statusCode?: number) => {
+                // Every successful pull/renew response marks the camera as alive for the watchdog. A SOAP fault
+                // ("The device is locked ...") is no sign of a working loop.
+                if (statusCode && statusCode >= 400) {
+                    this.log.debug(`Raw response ${statusCode}: ${data}`);
+                    return;
+                }
                 cam.lastActivity = Date.now();
                 this.log.debug(`Raw response: ${data}`);
             });
@@ -1249,6 +1449,11 @@ export class Onvif extends utils.Adapter {
         const native = this.deviceNatives[id];
         if (!native) {
             this.log.error(`No native found for cam ${id} cannot get snapshot`);
+            return;
+        }
+        if (this.isLoginBlocked(id) || (native.undecryptable && !native.password)) {
+            // every request would be one more wrong login (live view, vis and web ask every few seconds)
+            this.log.debug(`No snapshot of ${id}: the camera refuses the login`);
             return;
         }
         // Share in-flight work and reuse successful snapshots only within the original
@@ -1322,6 +1527,10 @@ export class Onvif extends utils.Adapter {
                     .on('error', (err: Error) => {
                         this.clearTimeout(timer);
                         this.log.error(`An ffmpeg error occurred: ${err.message}`);
+                        if (isLoginError(err)) {
+                            // "Server returned 401 Unauthorized (authorization failed)"
+                            this.loginRejected(id, native.user, !!native.password, 'RTSP 401 Unauthorized');
+                        }
                         reject(err);
                     })
                     .on('end', () => {
@@ -1366,6 +1575,10 @@ export class Onvif extends utils.Adapter {
                         timeout: 7000,
                     })
                         .then(response => {
+                            if (response.status === 401) {
+                                this.loginRejected(id, native.user, !!native.password, 'snapshot URL: 401');
+                                return undefined;
+                            }
                             if (response.status >= 400) {
                                 this.log.error(`Error getting snapshot via digest: ${JSON.stringify(response)}`);
                                 this.log.error(Buffer.from(response.data).toString());
@@ -1427,14 +1640,17 @@ export class Onvif extends utils.Adapter {
                             const native = await this.addConnectedCamera(cam, cam.ip);
                             return native.name;
                         })
-                        .catch((error: InitDeviceError) => {
+                        .catch((error: InitDeviceError | Error) => {
+                            // initDevice rejects with { err, data, xml }, addConnectedCamera with an Error
+                            const failure = 'err' in error ? error : { err: error };
                             this.log.error(
                                 `Failed to login to ${ip}:${port} with ${options.user}:${maskPassword(options.password)}`,
                             );
-                            this.log.info(`Error ${String(error.err)}`);
-                            this.log.debug(`${error.err.stack}`);
-
-                            this.log.info(`Data: ${JSON.stringify(error.data)} xml: ${error.xml}`);
+                            this.log.info(`Error ${String(failure.err)}`);
+                            this.log.debug(`${failure.err?.stack}`);
+                            if ('data' in failure) {
+                                this.log.info(`Data: ${JSON.stringify(failure.data)} xml: ${failure.xml}`);
+                            }
                             return undefined;
                         });
 
@@ -1504,7 +1720,7 @@ export class Onvif extends utils.Adapter {
      * @param id device id
      * @param login the new user and password: an empty password keeps the current one. Or a credential.
      */
-    public async changeLogin(id: string, login: Login): Promise<void> {
+    public async changeLogin(id: string, login: Login): Promise<boolean> {
         let native = this.deviceNatives[id];
         if (!native) {
             const obj = await this.getObjectAsync(id);
@@ -1519,12 +1735,17 @@ export class Onvif extends utils.Adapter {
             password: login.credentialId ? '' : login.password || native.password || '',
             credentialId: login.credentialId || undefined,
         };
+        if (changed.password || changed.credentialId) {
+            delete changed.undecryptable;
+        }
         await this.extendObject(id, { native: this.storedNative(changed) });
         const resolved = await this.resolveLogin(changed);
         // a new object: the cached snapshot of the old login is not reused
         this.deviceNatives[id] = { ...changed, user: resolved.user, password: resolved.password };
         this.log.info(`Changed the login of the camera ${id}`);
-        await this.rebuildCamera(id);
+        // a new login is tried at once, also while the old one waits after a refusal
+        this.loginBlocked.delete(id);
+        return this.rebuildCamera(id);
     }
 
     /**
@@ -1539,7 +1760,12 @@ export class Onvif extends utils.Adapter {
         if (!cam) {
             return false;
         }
-        this.deviceNatives[id] = await this.fetchCameraInfos(cam, { address: native.ip });
+        const fetched = await this.fetchCameraInfos(cam, { address: native.ip });
+        if (!fetched) {
+            this.loginRejected(id, cam.username, !!cam.password, cam.loginError);
+            return false;
+        }
+        this.deviceNatives[id] = fetched;
         return true;
     }
 
@@ -1748,7 +1974,11 @@ export class Onvif extends utils.Adapter {
                         this.log.warn(`No camera found for ${deviceId} with ip ${deviceObject.native.ip}`);
                         return;
                     }
-                    void this.fetchCameraInfos(cam, { address: deviceObject.native.ip });
+                    void this.fetchCameraInfos(cam, { address: deviceObject.native.ip }).then(native => {
+                        if (!native) {
+                            this.loginRejected(deviceId, cam.username, !!cam.password, cam.loginError);
+                        }
+                    });
                     return;
                 }
                 if (command === 'snapshot') {

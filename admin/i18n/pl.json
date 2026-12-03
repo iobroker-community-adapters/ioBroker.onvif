@@ -68,5 +68,6 @@
     "Snapshots with ffmpeg from the main stream (high resolution)": "Migawki przez ffmpeg ze strumienia głównego (wysoka rozdzielczość)",
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Także dla kamer z adresem URL migawki. Wymaga więcej CPU i trwa dłużej",
     "Snapshot server": "Serwer migawek",
-    "Web adapter": "Adapter web"
+    "Web adapter": "Adapter web",
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Dane logowania zostały zapisane, ale kamera je odrzuca lub nie odpowiada. Szczegóły są w logu."
 }

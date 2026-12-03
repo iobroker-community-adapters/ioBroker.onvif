@@ -65,6 +65,8 @@ are sent with the message `manualSearch`.
   URLs) and are migrated there. The settings password is `pass` (`encryptedNative`); the 1.x plain text `password` is
   moved into it by `migrateSettingsPassword()` (updateConfig, restart). A new attribute on purpose: plain text and
   encrypted values cannot be told apart with every system secret. A change of a credential in use restarts.
+  A password that cannot be decrypted (another system secret) is kept in memory as `undecryptable`: `storedNative()`
+  writes it back unchanged until a new one is entered, and the camera is not contacted meanwhile.
 - `this.devices` maps hostname (and after a reconnect also the IP) → `OnvifCam`; `this.deviceNatives` maps device
   id → native. Remote commands look the camera up by `native.ip`.
 - `fetchCameraInfos()` reads everything from the camera and writes it with `json2iob` under `infos.*`, `general.*`,
@@ -80,6 +82,17 @@ The library's pull loop dies silently on errors it does not retry (camera reboot
 and rebuilds a camera (`rebuildCamera()`: new `Cam`, new listeners) when it was silent > 100 s, or > 20 s after a
 non-retryable error. Errors in `RETRY_ERROR_CODES` are churn the library recovers from by itself: they are only
 logged at debug level and do not take `connection` down. `unloaded` stops a rebuild that is in flight.
+
+Refused logins (`isLoginError()`: 401, "not authorized", Reolink's "device is locked ...") are never retried at that
+pace: every request is one more wrong login, and Reolink stays locked as long as they come. `loginRejected()` blocks
+the camera for 5 min, doubled after each new refusal up to 60 min (`loginBlocked`); meanwhile `checkCameras()`, the
+snapshots and the event loop leave it alone, and `connection` is false. `fetchCameraInfos()` stops at the first refused
+request (`stopOnLoginError`) and then returns `undefined` without writing anything: discovery, manual search and the DM
+do not create such a camera. At the start the infos are read before the event loop is attached; a camera that was not
+read yet (`infosRead`) reads them after its first successful rebuild. `changeLogin()` clears the block, tries at once and
+tells the DM whether the camera accepted it. connect() of the library reports refused media requests only as
+`warning`: `initDevice()` collects them in `cam.loginError`. A SOAP fault is a `rawResponse` too, so only status < 400
+counts as an answer.
 
 ### Snapshots
 

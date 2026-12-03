@@ -68,5 +68,6 @@
     "Snapshots with ffmpeg from the main stream (high resolution)": "Знімки через ffmpeg з основного потоку (висока роздільна здатність)",
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Також для камер з URL знімка. Потребує більше ресурсів процесора й часу",
     "Snapshot server": "Сервер знімків",
-    "Web adapter": "Адаптер web"
+    "Web adapter": "Адаптер web",
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Дані входу збережено, але камера їх відхиляє або не відповідає. Подробиці в журналі."
 }

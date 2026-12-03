@@ -278,7 +278,10 @@ describe('Snapshot concurrency and freshness', () => {
     const refreshed = [];
     adapter.getObjectAsync = async () => ({ native: { ip: '192.168.1.5' } });
     adapter.devices = { '192.168.1.5': cam };
-    adapter.fetchCameraInfos = (c, { address }) => refreshed.push([c, address]);
+    adapter.fetchCameraInfos = async (c, { address }) => {
+      refreshed.push([c, address]);
+      return { id: '192_168_1_5_80' };
+    };
     await adapter.onStateChange('onvif.0.192_168_1_5_80.remote.Refresh', { val: true, ack: false });
     await adapter.onStateChange('onvif.0.192_168_1_5_80.remote.refresh', { val: true, ack: false });
     assert.equal(refreshed.length, 2);
@@ -433,5 +436,207 @@ describe('Passwords', () => {
     assert.equal(adapter.streamUrlWithLogin('rtsp://h/x', native), 'rtsp://u:p@h/x');
     assert.equal(adapter.streamUrlWithLogin('rtsp://a:b@h/x', native), 'rtsp://a:b@h/x');
     assert.equal(adapter.streamUrlWithLogin('rtsp://h/x', {}), 'rtsp://h/x');
+  });
+});
+
+describe('Refused logins', () => {
+  /** a camera that answers the system time and refuses every other request, which it counts */
+  function refusingCam(message = 'Digest authentication failed 401') {
+    const requests = [];
+    const refuse =
+      (name) =>
+      (...args) => {
+        requests.push(name);
+        args[args.length - 1](new Error(message));
+      };
+    const cam = {
+      hostname: '10.0.0.2',
+      port: 80,
+      username: 'admin',
+      password: '',
+      getSystemDateAndTime: (callback) => {
+        requests.push('time');
+        callback(null, 0);
+      },
+    };
+    for (const name of [
+      'getDeviceInformation',
+      'getProfiles',
+      'getCapabilities',
+      'getServices',
+      'getServiceCapabilities',
+      'getScopes',
+      'getVideoSources',
+      'getStatus',
+      'getPresets',
+    ]) {
+      cam[name] = refuse(name);
+    }
+    return { cam, requests };
+  }
+
+  it('recognizes a refused login and a camera locked because of wrong logins', () => {
+    const { isLoginError } = require('../build/lib/utils');
+    assert.ok(isLoginError(new Error('Digest authentication failed 401')));
+    assert.ok(
+      isLoginError('ONVIF SOAP Fault: The device is locked because of entering wrong username/password many times.'),
+    );
+    assert.ok(isLoginError({ message: 'Sender not Authorized' }));
+    assert.equal(isLoginError(new Error('connect ETIMEDOUT 10.0.0.2:80')), false);
+    assert.equal(isLoginError(undefined), false);
+  });
+
+  it('recognizes a 401 that a camera answers with an HTML page', () => {
+    const { isLoginError, withLoginHint } = require('../build/lib/utils');
+    const html = '<html><body><h2>Access Error: 401 -- Unauthorized</h2></body></html>';
+    assert.ok(isLoginError(withLoginHint(new Error('Wrong ONVIF SOAP response'), html)));
+    assert.equal(isLoginError(withLoginHint(new Error('Wrong ONVIF SOAP response'), '<html>404</html>')), false);
+    assert.equal(withLoginHint(null, html), null);
+  });
+
+  it('asks no snapshot of a camera that refused the login, and stops at a refused snapshot', async () => {
+    const { adapter, calls } = setup(async () => ({ status: 401, data: Buffer.from('') }));
+    adapter.getObjectAsync = async () => null;
+    assert.equal(await adapter.getSnapshot('c3'), undefined);
+    // Basic, then Digest: both refused
+    assert.equal(calls.length, 2);
+    assert.ok(adapter.loginBlocked.has('c3'));
+    assert.equal(await adapter.getSnapshot('c3'), undefined);
+    assert.equal(calls.length, 2);
+    // another camera is not affected
+    await adapter.getSnapshot('c4');
+    assert.equal(calls.length, 4);
+  });
+
+  it('stops reading the infos at the first refused login and writes nothing', async () => {
+    const { adapter } = setup();
+    const written = [];
+    adapter.extendObject = async (id) => written.push(id);
+    adapter.setObjectNotExistsAsync = async (id) => written.push(id);
+    const { cam, requests } = refusingCam();
+    assert.equal(await adapter.fetchCameraInfos(cam, { address: '10.0.0.2' }), undefined);
+    assert.deepEqual(requests, ['time', 'getDeviceInformation']);
+    assert.match(cam.loginError, /401/);
+    assert.deepEqual(written, []);
+  });
+
+  it('does not add a camera that refuses the login', async () => {
+    const { adapter } = setup();
+    const { cam } = refusingCam();
+    await assert.rejects(adapter.addConnectedCamera(cam, '10.0.0.2'), /refuses the login: Digest authentication failed 401/);
+    assert.equal(Object.keys(adapter.deviceNatives).includes('10_0_0_2_80'), false);
+  });
+
+  it('waits 5 minutes after a refused login, doubled up to an hour, and logs a refusal once', async () => {
+    const { adapter, advance } = setup();
+    const warnings = [];
+    adapter.log.warn = (message) => warnings.push(message);
+    adapter.getObjectAsync = async () => null;
+    adapter.loginRejected('cam_80', 'admin', false, new Error('Digest authentication failed 401'));
+    // the event loop and the infos at the same time: one refusal
+    adapter.loginRejected('cam_80', 'admin', false, 'locked');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /user "admin" and no password \(Digest authentication failed 401\)\. Next try in 5 minutes/);
+    const waits = [];
+    let previous = 1000;
+    for (let i = 0; i < 6; i++) {
+      const { until } = adapter.loginBlocked.get('cam_80');
+      waits.push((until - previous) / 60000);
+      advance(until - previous);
+      previous = until;
+      adapter.loginRejected('cam_80', 'admin', false, 'locked');
+    }
+    assert.deepEqual(waits, [5, 10, 20, 40, 60, 60]);
+  });
+
+  it('does not contact a camera that refused the login before the wait is over, then tries once', async () => {
+    const { adapter, advance } = setup();
+    adapter.deviceNatives = { cam_80: { id: 'cam_80', ip: '10.0.0.2', port: 80, user: 'admin', password: '' } };
+    adapter.getObjectAsync = async () => null;
+    const rebuilt = [];
+    adapter.rebuildCamera = async (id) => {
+      rebuilt.push(id);
+      return false;
+    };
+    adapter.loginRejected('cam_80', 'admin', false, 'Digest authentication failed 401');
+    await adapter.checkCameras();
+    advance(5 * 60 * 1000 - 1);
+    await adapter.checkCameras();
+    assert.deepEqual(rebuilt, []);
+    advance(1);
+    await adapter.checkCameras();
+    assert.deepEqual(rebuilt, ['cam_80']);
+  });
+
+  it('stops the event loop on a refused login and counts only real answers as connected', async () => {
+    const { adapter } = setup();
+    adapter.getObjectAsync = async () => null;
+    adapter.setObjectNotExistsAsync = async () => {};
+    adapter.extendObject = async () => {};
+    adapter.setState = async () => {};
+    const cam = new EventEmitter();
+    cam.username = 'admin';
+    cam.password = 'wrong';
+    await adapter.attachCamEvents({ native: { id: 'cam_80' } }, cam);
+    assert.equal(cam.listenerCount('event'), 1);
+    cam.emit(
+      'eventsError',
+      new Error('ONVIF SOAP Fault: The device is locked because of entering wrong username/password many times'),
+    );
+    assert.equal(cam.listenerCount('event'), 0);
+    assert.equal(cam.connected, false);
+    assert.ok(adapter.loginBlocked.has('cam_80'));
+    // a SOAP fault is an answer, but no success
+    cam.emit('rawResponse', '<fault/>', 500);
+    assert.equal(cam.connected, false);
+    assert.ok(adapter.loginBlocked.has('cam_80'));
+    cam.emit('rawResponse', '<ok/>', 200);
+    assert.equal(cam.connected, true);
+    assert.equal(adapter.loginBlocked.has('cam_80'), false);
+  });
+
+  it('tries a new login at once, also while the old one waits', async () => {
+    const { adapter } = setup();
+    adapter.deviceNatives = { cam_80: { id: 'cam_80', ip: '10.0.0.2', port: 80, user: 'admin', password: '' } };
+    adapter.getObjectAsync = async () => null;
+    adapter.extendObject = async () => {};
+    adapter.loginRejected('cam_80', 'admin', false, 'Digest authentication failed 401');
+    const rebuilt = [];
+    adapter.rebuildCamera = async (id) => {
+      rebuilt.push([id, adapter.loginBlocked.has(id)]);
+      return true;
+    };
+    assert.equal(await adapter.changeLogin('cam_80', { user: 'admin', password: 'secret' }), true);
+    assert.deepEqual(rebuilt, [['cam_80', false]]);
+    assert.equal(adapter.deviceNatives.cam_80.password, 'secret');
+  });
+
+  it('keeps a password it cannot decrypt and does not contact the camera with it', async () => {
+    const { adapter } = setup();
+    adapter.decrypt = () => {
+      throw new Error('bad decrypt');
+    };
+    const written = [];
+    adapter.extendObject = async (id, obj) => written.push(obj);
+    const native = await adapter.readDeviceNative({
+      _id: 'onvif.0.cam_80',
+      native: { id: 'cam_80', ip: '10.0.0.2', port: 80, user: 'admin', password: 'enc:other-secret', encrypted: true },
+    });
+    assert.equal(native.password, '');
+    assert.deepEqual(written, []);
+    // written back as it is, until a new password is entered
+    assert.equal(adapter.storedNative(native).password, 'enc:other-secret');
+    assert.equal('undecryptable' in adapter.storedNative(native), false);
+    assert.equal(adapter.storedNative({ ...native, password: 'new' }).password, 'enc:new');
+
+    adapter.deviceNatives = { cam_80: native };
+    let connects = 0;
+    adapter.initDevice = async () => {
+      connects++;
+      throw { err: new Error('must not connect') };
+    };
+    await adapter.checkCameras();
+    assert.equal(await adapter.rebuildCamera('cam_80'), false);
+    assert.equal(connects, 0);
   });
 });

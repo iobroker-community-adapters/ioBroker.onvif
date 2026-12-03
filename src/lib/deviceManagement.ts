@@ -356,8 +356,9 @@ export class OnvifDeviceManagement extends DeviceManagement<Onvif> {
             return false;
         }
         const progress = await context.openProgress(t('Connecting to the camera...'), { indeterminate: true });
+        let connected: boolean;
         try {
-            await this.adapter.changeLogin(id, {
+            connected = await this.adapter.changeLogin(id, {
                 user: form.user || '',
                 password: form.password || '',
                 credentialId: form.credentialId || undefined,
@@ -368,6 +369,11 @@ export class OnvifDeviceManagement extends DeviceManagement<Onvif> {
             return false;
         }
         await progress.close();
+        if (!connected) {
+            await context.showMessage(
+                t('The login is saved, but the camera refuses it or does not answer. Details are in the log.'),
+            );
+        }
         return true;
     }
 }
