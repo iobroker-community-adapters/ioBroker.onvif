@@ -1,8 +1,22 @@
 # Older changes
+## 1.1.5 (2026-08-06)
+
+- (copilot) Adapter requires node.js >= 22 now
+- (copilot) Adapter requires admin >= 7.7.22 now
+- (copilot) Adapter requires js-controller >= 6.0.11 now
+
+## 1.1.4 (2024-05-27)
+
+- update onvif lib to support newer TAPO cameras
+- (mcm1957) Adapter requires nodejs >=18 now.
+
+## 1.1.3 (2024-03-15)
+
+- Allow non number PTZ presets
+
 ## 1.1.2 (2023-12-29)
 
 - (TA2k) Catch callback error
-
 
 ## 1.1.1 (2023-10-18)
 

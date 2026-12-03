@@ -390,7 +390,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 2.0.0 (2026-12-03)
 - (copilot) Adapter requires node.js >= 22.19.0 now
 - (GermanBluefox) Breaking: requires admin 7.9.0 or newer
 - (GermanBluefox) User and password can be taken from a credential of the central credential storage of admin (Settings → Credentials)
@@ -437,21 +437,6 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (TA2k) Faster reconnect after a camera reboot (detection in ~30-50s instead of ~4min)
 - (TA2k) Connection state now reflects the real reconnect instead of flipping back to true too early
 - (TA2k) Throttled the repeated event error log messages during a reboot
-
-### 1.1.5 (2026-08-06)
-
-- (copilot) Adapter requires node.js >= 22 now
-- (copilot) Adapter requires admin >= 7.7.22 now
-- (copilot) Adapter requires js-controller >= 6.0.11 now
-
-### 1.1.4 (2024-05-27)
-
-- update onvif lib to support newer TAPO cameras
-- (mcm1957) Adapter requires nodejs >=18 now.
-
-### 1.1.3 (2024-03-15)
-
-- Allow non number PTZ presets
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
