@@ -48,7 +48,7 @@ typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
 | `admin/jsonConfig.json` | the settings, tabs "Discovery", "Snapshots" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text); `test/testDeviceManagement.js` checks that every text has a translation |
 | `src/lib/web.ts` | web extension (`common.webExtension`), runs in the process of **web**: `/<onvif instance>/<device id>` → `getSnapshotDataUrl` |
-| `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin |
+| `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin; with `ptz=1` PTZ controls that send `ptz` |
 
 `src/lib/adapter-config.d.ts` is hand-maintained and must be kept in sync with `native` in `io-package.json` **and**
 with `admin/jsonConfig.json` — nothing generates it. `startIp`/`endIp`/`port` are only used by the settings: they
@@ -112,10 +112,20 @@ registers that port itself as `tcpPort` once it listens, and checks it before. W
 derive a port from `native.port`, which here is the list of ports of the manual search. The registry API is not in
 `@iobroker/types` 7: `UsedResourcesApi` in `types.ts` covers the two calls used.
 
+### PTZ
+
+`native.ptz` is set when the library found a PTZ service (`cam.uri.ptz`). Such a camera gets the states
+`remote.ptzLeft` ... `remote.ptzSetPreset`, and the DM passes `ptz=1` to the live view. Everything goes through
+`ptz(message)` (message `ptz`, the states, `remote.gotoPreset`/`gotoHomePosition`): `ContinuousMove` with only the
+axes that move (some cameras refuse pan/tilt and zoom in one request), stopped by a timer after `time` (default 1 s,
+at most 10 s). The same move again only renews the timer: the live view sends it every 400 ms while a button is
+held, so a closed page stops the camera within a second. The library puts preset names and tokens into the XML as
+they are: `xmlEscape()`. `remote.gotoPreset` gets the presets as `common.states` (replaced, not merged).
+
 ### Messages
 
 `help` answers `HELP` and `COMMANDS` for AI agents. `dm:*` messages are answered by dm-utils itself.
-`getSnapshotDataUrl` always answers (data URL or `''`): `imageSendTo` and `live.js` wait for it. **Keep them in sync with `onMessage`**: `test/testHelp.js` reads
+`getSnapshotDataUrl` and `ptz` always answer (data URL or `''`; `{result}` or `{error}`): `imageSendTo` and `live.js` wait for them. **Keep them in sync with `onMessage`**: `test/testHelp.js` reads
 the `obj.command === '...'` comparisons out of `build/main.js` between `async onMessage(` and `async onStateChange(`,
 so keep that form and that method order.
 
@@ -136,7 +146,8 @@ language file is complete. `test/testWeb.js` runs `build/lib/web.js` with a fake
 - `deviceProfiles.reverse()` reorders the array that is written to `infos.deviceProfiles`.
 - In the discovery scopes a repeated key becomes `[key, value]` instead of `[firstValue, value]` (only logged).
 - `serverPort` was saved as text by older settings; `listen()` takes a numeric string as a port.
-- PTZ commands (`gotoPreset`, `gotoHomePosition`) do not pass a profile token: the library uses its active source.
+- PTZ commands (`gotoPreset`, `gotoHomePosition`, `continuousMove`, `stop` ...) do not pass a profile token: the library
+  uses its active source.
 
 ## Release flow
 

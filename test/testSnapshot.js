@@ -640,3 +640,119 @@ describe('Refused logins', () => {
     assert.equal(connects, 0);
   });
 });
+
+describe('PTZ', () => {
+  /** a connected PTZ camera that records its requests */
+  function ptzSetup() {
+    const { adapter } = setup();
+    const requests = [];
+    const record =
+      (name, answer) =>
+      (options, callback) => {
+        requests.push([name, { ...options }]);
+        callback(null, typeof answer === 'function' ? answer() : answer);
+      };
+    const cam = {
+      username: 'admin',
+      password: 'secret',
+      continuousMove: record('continuousMove'),
+      stop: record('stop'),
+      gotoPreset: record('gotoPreset'),
+      gotoHomePosition: record('gotoHomePosition'),
+      setPreset: record('setPreset'),
+      getPresets: record('getPresets', () => ({
+        Gate: { $: { token: '1' }, name: 'Gate' },
+        Garden: { $: { token: '2' }, name: 'Garden' },
+      })),
+    };
+    adapter.deviceNatives = { cam_80: { id: 'cam_80', ip: '10.0.0.2', hostname: '10.0.0.2', port: 80, ptz: true } };
+    adapter.devices = { '10.0.0.2': cam };
+    adapter.json2iob = { parse: async () => {} };
+    const states = {};
+    const objects = { 'cam_80.remote.gotoPreset': { _id: 'onvif.0.cam_80.remote.gotoPreset', type: 'state', common: {} } };
+    adapter.namespace = 'onvif.0';
+    adapter.getObjectAsync = async (id) => objects[id] || (id === 'cam_80' ? { native: { ip: '10.0.0.2' } } : null);
+    adapter.setObject = async (id, obj) => (objects[id] = obj);
+    adapter.getStateAsync = async (id) => (id in states ? { val: states[id] } : null);
+    adapter.setState = async (id, val, ack) => (states[id] = { val, ack });
+    return { adapter, cam, requests, states, objects };
+  }
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // the answers come from the context of the vm: as plain objects of this one
+  const plain = (value) => JSON.parse(JSON.stringify(value));
+
+  it('moves with the given speeds, a repeated move only longer, and stops by itself when the time is over', async () => {
+    const { adapter, requests } = ptzSetup();
+    assert.deepEqual(plain(await adapter.ptz({ id: 'cam_80', action: 'move', x: 0.5, time: 100 })), { result: 'moving' });
+    // a held button in the live view sends the same move again
+    await wait(60);
+    await adapter.ptz({ id: 'cam_80', action: 'move', x: 0.5, time: 100 });
+    assert.deepEqual(requests, [
+      ['continuousMove', { x: 0.5, y: 0, zoom: 0, onlySendPanTilt: true, onlySendZoom: false }],
+    ]);
+    await wait(60);
+    assert.equal(requests.length, 1, 'renewed: not stopped yet');
+    await wait(80);
+    assert.deepEqual(requests[1], ['stop', {}]);
+  });
+
+  it('stops at once, sends only the zoom of a zoom move and keeps the speeds within -1..1', async () => {
+    const { adapter, requests } = ptzSetup();
+    await adapter.ptz({ id: 'cam_80', action: 'move', zoom: 3, time: 100 });
+    assert.deepEqual(plain(await adapter.ptz({ id: 'cam_80', action: 'stop' })), { result: 'stopped' });
+    await wait(150);
+    assert.deepEqual(requests, [
+      ['continuousMove', { x: 0, y: 0, zoom: 1, onlySendPanTilt: false, onlySendZoom: true }],
+      ['stop', {}],
+    ]);
+  });
+
+  it('steps with the states remote.ptz* and their speed and duration', async () => {
+    const { adapter, requests, states } = ptzSetup();
+    await adapter.onStateChange('onvif.0.cam_80.remote.ptzSpeed', { val: 3, ack: false });
+    assert.deepEqual(states['onvif.0.cam_80.remote.ptzSpeed'], { val: 1, ack: true });
+    await adapter.onStateChange('onvif.0.cam_80.remote.ptzSpeed', { val: 0.3, ack: false });
+    await adapter.onStateChange('onvif.0.cam_80.remote.ptzStep', { val: 100, ack: false });
+    states['cam_80.remote.ptzSpeed'] = 0.3;
+    states['cam_80.remote.ptzStep'] = 100;
+    await adapter.onStateChange('onvif.0.cam_80.remote.ptzLeft', { val: true, ack: false });
+    assert.deepEqual(requests, [
+      ['continuousMove', { x: -0.3, y: 0, zoom: 0, onlySendPanTilt: true, onlySendZoom: false }],
+    ]);
+    await wait(150);
+    assert.deepEqual(requests[1], ['stop', {}]);
+    await adapter.onStateChange('onvif.0.cam_80.remote.gotoHomePosition', { val: true, ack: false });
+    assert.deepEqual(requests[2], ['gotoHomePosition', {}]);
+  });
+
+  it('goes to a preset, lists the presets and offers them as values of remote.gotoPreset', async () => {
+    const { adapter, requests, objects } = ptzSetup();
+    await adapter.onStateChange('onvif.0.cam_80.remote.gotoPreset', { val: '1', ack: false });
+    assert.deepEqual(requests[0], ['gotoPreset', { preset: '1' }]);
+    // the library puts the token into the XML as it is
+    await adapter.ptz({ id: 'cam_80', action: 'preset', preset: '<x>' });
+    assert.deepEqual(requests[1], ['gotoPreset', { preset: '&lt;x&gt;' }]);
+    assert.deepEqual(plain(await adapter.ptz({ id: 'cam_80', action: 'presets' })), {
+      result: [
+        { token: '1', name: 'Gate' },
+        { token: '2', name: 'Garden' },
+      ],
+    });
+    assert.deepEqual({ ...objects['cam_80.remote.gotoPreset'].common.states }, { 1: 'Gate', 2: 'Garden' });
+    assert.equal((await adapter.ptz({ id: 'cam_80', action: 'setPreset', name: 'Door' })).result, 'Saved the preset Door');
+    assert.deepEqual(requests[3], ['setPreset', { presetName: 'Door' }]);
+    assert.equal(requests[4][0], 'getPresets');
+  });
+
+  it('refuses a camera that is not connected or refuses the login, and answers the message always', async () => {
+    const { adapter, requests } = ptzSetup();
+    const answers = [];
+    adapter.sendTo = (from, command, message) => answers.push(message);
+    await adapter.onMessage({ command: 'ptz', message: { id: 'other_80', action: 'stop' }, from: 'x', callback: {} });
+    assert.match(answers[0].error, /not connected/);
+    adapter.loginRejected('cam_80', 'admin', true, 'Digest authentication failed 401');
+    await adapter.onMessage({ command: 'ptz', message: { id: 'cam_80', action: 'home' }, from: 'x', callback: {} });
+    assert.match(answers[1].error, /refuses the login/);
+    assert.equal(requests.length, 0);
+  });
+});

@@ -92,7 +92,8 @@ export class OnvifDeviceManagement extends DeviceManagement<Onvif> {
                 type: 'iframe',
                 // a page of the admin folder: it asks the instance for one snapshot after the other via the
                 // socket of admin, so it works behind HTTPS and a reverse proxy without an extra port
-                url: `adapter/${this.adapter.name}/live.html?instance=${this.adapter.namespace}&id=${encodeURIComponent(id)}`,
+                // with ptz=1 it shows the controls of a PTZ camera, which send the message ptz
+                url: `adapter/${this.adapter.name}/live.html?instance=${this.adapter.namespace}&id=${encodeURIComponent(id)}${this.adapter.deviceNatives[id].ptz ? '&ptz=1' : ''}`,
                 allowFullscreen: true,
                 innerStyle: { height: 400 },
                 xs: 12,

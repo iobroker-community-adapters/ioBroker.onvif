@@ -13,6 +13,12 @@
                 overflow: hidden;
                 font-family: Roboto, Arial, sans-serif;
             }
+            #stage {
+                position: relative;
+                width: 100%;
+                height: 100%;
+                background: #000;
+            }
             #picture {
                 display: block;
                 width: 100%;
@@ -29,16 +35,149 @@
                 text-shadow: 0 0 3px #000;
                 pointer-events: none;
             }
+            /* controls of a PTZ camera: only with ptz=1 */
+            #ptz {
+                position: absolute;
+                right: 8px;
+                bottom: 8px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 6px;
+                padding: 6px;
+                border-radius: 10px;
+                background: rgba(0, 0, 0, 0.35);
+                opacity: 0.65;
+                transition: opacity 0.2s;
+                user-select: none;
+                touch-action: none;
+            }
+            #ptz:hover,
+            #ptz:focus-within {
+                opacity: 1;
+            }
+            #ptz[hidden] {
+                display: none;
+            }
+            .pad {
+                display: grid;
+                grid-template-columns: repeat(3, 34px);
+                grid-template-rows: repeat(3, 34px);
+                gap: 2px;
+            }
+            .row {
+                display: flex;
+                gap: 4px;
+                align-items: center;
+            }
+            #ptz button,
+            #ptz select {
+                border: 1px solid rgba(255, 255, 255, 0.35);
+                border-radius: 6px;
+                background: rgba(30, 30, 30, 0.8);
+                color: #fff;
+                font-size: 15px;
+                cursor: pointer;
+            }
+            #ptz button {
+                width: 34px;
+                height: 34px;
+                padding: 0;
+            }
+            #ptz button:hover,
+            #ptz button.active {
+                background: rgba(25, 118, 210, 0.9);
+            }
+            #ptz select {
+                height: 28px;
+                max-width: 110px;
+                font-size: 12px;
+            }
+            #speed {
+                width: 104px;
+            }
         </style>
         <!-- served by admin: the same socket the settings pages use -->
         <script src="../../lib/js/socket.io.js"></script>
     </head>
     <body>
-        <img
-            id="picture"
-            alt=""
-        />
-        <div id="status">…</div>
+        <div id="stage">
+            <img
+                id="picture"
+                alt=""
+            />
+            <div id="status">…</div>
+            <div
+                id="ptz"
+                hidden
+            >
+                <div class="pad">
+                    <span></span>
+                    <button
+                        data-move="0,1,0"
+                        title="Up (↑)"
+                    >
+                        ▲
+                    </button>
+                    <span></span>
+                    <button
+                        data-move="-1,0,0"
+                        title="Left (←)"
+                    >
+                        ◀
+                    </button>
+                    <button
+                        id="home"
+                        title="Home position (Home)"
+                    >
+                        ⌂
+                    </button>
+                    <button
+                        data-move="1,0,0"
+                        title="Right (→)"
+                    >
+                        ▶
+                    </button>
+                    <span></span>
+                    <button
+                        data-move="0,-1,0"
+                        title="Down (↓)"
+                    >
+                        ▼
+                    </button>
+                    <span></span>
+                </div>
+                <div class="row">
+                    <button
+                        data-move="0,0,-1"
+                        title="Zoom out (-)"
+                    >
+                        −
+                    </button>
+                    <button
+                        data-move="0,0,1"
+                        title="Zoom in (+)"
+                    >
+                        +
+                    </button>
+                </div>
+                <input
+                    id="speed"
+                    type="range"
+                    min="0.1"
+                    max="1"
+                    step="0.1"
+                    value="0.5"
+                    title="Speed"
+                />
+                <select
+                    id="presets"
+                    title="Presets"
+                >
+                    <option value="">Preset…</option>
+                </select>
+            </div>
+        </div>
         <script src="live.js"></script>
     </body>
 </html>

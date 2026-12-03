@@ -32,6 +32,8 @@ export interface DeviceNative {
     majorStreamUrl?: string;
     /** RTSP URL of the last profile that has one, without user and password like `majorStreamUrl` */
     minorStreamUrl?: string;
+    /** the camera has a PTZ service: it gets the states remote.ptz* and the controls in the live view */
+    ptz?: boolean;
 }
 
 /** user and password of a camera, or for the discovery */
@@ -153,6 +155,42 @@ export interface ManualSearchMessage {
     /** a credential instead of user and password */
     credentialId?: string;
 }
+
+/** the message `ptz`; the states remote.ptz* and the live view use it too */
+export interface PtzMessage {
+    /** device id */
+    id: string;
+    /**
+     * - move: with the speeds x (pan, > 0 right), y (tilt, > 0 up) and zoom (> 0 in), each -1..1, until `time` is over
+     *   or stop comes; the same move again only makes it longer
+     * - stop
+     * - preset: to the preset with the token `preset`; home: to the home position
+     * - setPreset: saves the position as a new preset with the name `name`
+     * - presets: the list of the presets
+     */
+    action: 'move' | 'stop' | 'preset' | 'home' | 'setPreset' | 'presets';
+    x?: number;
+    y?: number;
+    zoom?: number;
+    /** ms; default 1000, at most 10000 */
+    time?: number;
+    preset?: string;
+    name?: string;
+}
+
+export interface PtzPreset {
+    token: string;
+    name: string;
+}
+
+/** the answer of the message `ptz` */
+export interface PtzAnswer {
+    result?: string | PtzPreset[];
+    error?: string;
+}
+
+/** the presets as `getPresets()` of the library gives them: by name */
+export type PresetMap = Record<string, { $?: { token?: string | number }; name?: string } | undefined>;
 
 export interface GetSnapshotMessage {
     id: string;

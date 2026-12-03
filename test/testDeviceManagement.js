@@ -126,6 +126,13 @@ describe('Device manager', () => {
     assert.equal(await dm.getDeviceDetails('unknown'), null);
   });
 
+  it('shows the PTZ controls in the live view of a PTZ camera', async () => {
+    const { adapter, dm } = setup();
+    adapter.deviceNatives.cam_80.ptz = true;
+    const details = await dm.getDeviceDetails('cam_80');
+    assert.equal(details.schema.items._live.url, 'adapter/onvif/live.html?instance=onvif.0&id=cam_80&ptz=1');
+  });
+
   it('adds a camera with the password of the settings if none is entered', async () => {
     const { dm, calls } = setup();
     const info = await dm.getInstanceInfo();

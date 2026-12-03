@@ -27,12 +27,16 @@ import type {
     MediaUri,
     OnvifCam,
     OnvifEvent,
+    PresetMap,
     ProfileStreamUris,
+    PtzAnswer,
+    PtzMessage,
+    PtzPreset,
     ScopeObject,
     SnapshotRequest,
     UsedResourcesApi,
 } from './lib/types';
-import { errorText, generateRange, isLoginError, maskPassword, withLoginHint } from './lib/utils';
+import { errorText, generateRange, isLoginError, maskPassword, withLoginHint, xmlEscape } from './lib/utils';
 
 /**
  * The commands onMessage answers, for the answer of `help`; `write`: the command has an effect beyond returning
@@ -43,6 +47,8 @@ const COMMANDS = [
     { command: 'snapshot', write: false },
     { command: 'getSnapshot', write: false },
     { command: 'getSnapshotDataUrl', write: false },
+    // moves a PTZ camera
+    { command: 'ptz', write: true },
     // log in to the found cameras and create their devices
     { command: 'discover', write: true },
     { command: 'manualSearch', write: true },
@@ -66,6 +72,11 @@ Commands (sendTo onvif.0):
 - getSnapshot {id, base64?: boolean}: the same as {img: {rawImage: <Buffer as above>}}; with base64: true as
   {img: {base64: "<the JPEG as base64>"}} instead (smaller and easier to use, e.g. as data:image/jpeg;base64,...).
 - getSnapshotDataUrl {id}: the picture as "data:image/jpeg;base64,...", or "" if there is none; always answers.
+- ptz {id, action, ...}: pan, tilt and zoom of a PTZ camera (one that has onvif.0.<id>.remote.ptzLeft); answers
+  {result} or {error}. action "presets": the list [{token, name}]; "preset" {preset: "<token>"}: moves it to that
+  preset; "home": to its home position; "move" {x, y, zoom, time}: moves it with these speeds (-1..1; x > 0 right,
+  y > 0 up, zoom > 0 in) until time (ms, default 1000, at most 10000) is over or "stop" comes; "stop";
+  "setPreset" {name}: saves the position as a new preset.
 - help: this text and the list of commands with their write flag.
 - discover {user, password, credentialId?}, manualSearch {startIp, endIp, port, user, password, credentialId?}:
   for the settings, not for agents (they log in to the cameras they find and create their devices).
@@ -79,6 +90,9 @@ States (onvif.0.<id>.*):
 - remote.gotoPreset (string: the token of a preset, e.g. "1" or "001"; infos.presets.<name> holds the tokens):
   moves a PTZ camera to that preset.
   remote.gotoHomePosition (true): moves it to its home position. remote.Refresh (true): reads the infos again.
+  Only PTZ cameras: remote.ptzLeft, ptzRight, ptzUp, ptzDown, ptzZoomIn, ptzZoomOut (true): one step (speed
+  remote.ptzSpeed 0.05-1, duration remote.ptzStep in ms); remote.ptzStop; remote.ptzSetPreset (a name): saves the
+  position as a new preset.
   remote.snapshot (true): takes a snapshot into onvif.0.<id>.snapshot as "data:image/jpg;base64,...".
 
 How to talk to the user:
@@ -88,7 +102,8 @@ How to talk to the user:
   weather; say when it is too dark or blurred to tell. Get a new one for a question about now.
 - Pictures of cameras are private: do not send them to other people (messenger, e-mail) or to another adapter
   unless the user asked for exactly that.
-- Moving a PTZ camera (gotoPreset, gotoHomePosition): only on the user's request; say where it points afterwards.`;
+- Moving a PTZ camera (ptz, gotoPreset, gotoHomePosition, ptzLeft ...): only on the user's request; say where it
+  points afterwards (take a snapshot).`;
 
 // Watchdog timings. A healthy but idle camera keeps a PullMessages request open for up
 // to ~60s (the onvif library uses an 80s reply timeout), so the silent backstop must
@@ -111,6 +126,49 @@ const RETRY_ERROR_CODES = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENETUNREA
 // request is one more wrong login: Reolink locks itself after a few, and a try every 30 s keeps it locked for good.
 const LOGIN_RETRY_MS = 5 * 60 * 1000;
 const LOGIN_RETRY_MAX_MS = 60 * 60 * 1000;
+
+// A move of a PTZ camera stops by itself after this time, unless it is renewed (the live view does that while a
+// button is held): a lost "stop" does not drive the camera to its end stop.
+const PTZ_MOVE_MS = 1000;
+const PTZ_MAX_MOVE_MS = 10 * 1000;
+/** the steps of the states remote.ptzLeft ...: the direction, multiplied by remote.ptzSpeed */
+const PTZ_STEPS: Record<string, { x?: number; y?: number; zoom?: number }> = {
+    ptzLeft: { x: -1 },
+    ptzRight: { x: 1 },
+    ptzUp: { y: 1 },
+    ptzDown: { y: -1 },
+    ptzZoomIn: { zoom: 1 },
+    ptzZoomOut: { zoom: -1 },
+};
+
+/**
+ * A speed of a PTZ move: -1..1 with 2 decimals, 0 for anything else.
+ *
+ * @param value the speed as given
+ */
+function ptzSpeed(value: unknown): number {
+    const speed = Number(value);
+    if (!Number.isFinite(speed)) {
+        return 0;
+    }
+    return Math.round(Math.min(1, Math.max(-1, speed)) * 100) / 100;
+}
+
+/**
+ * The presets as list, from the answer of `getPresets()` (by name).
+ *
+ * @param presets the presets by name
+ */
+function presetList(presets: PresetMap | undefined): PtzPreset[] {
+    const list: PtzPreset[] = [];
+    for (const [name, preset] of Object.entries(presets || {})) {
+        const token = preset?.$?.token;
+        if (token !== undefined && token !== null) {
+            list.push({ token: String(token), name: preset?.name || name || String(token) });
+        }
+    }
+    return list;
+}
 
 /** fetchCameraInfos stops at the first refused login */
 class LoginRejectedError extends Error {}
@@ -168,6 +226,8 @@ export class Onvif extends utils.Adapter {
     private readonly loginBlocked = new Map<string, { failures: number; until: number }>();
     /** cameras whose infos were read since the start: one connected only later reads them then */
     private readonly infosRead = new Set<string>();
+    /** the running PTZ moves by device id: the speeds, and the timer that stops the camera */
+    private readonly ptzMoves = new Map<string, { key: string; timer: ioBroker.Timeout | undefined }>();
     /** the connected cameras by hostname (and by IP after a reconnect) */
     private devices: Record<string, OnvifCam> = {};
     /** names of the cameras the discovery of the message `discover` added */
@@ -484,6 +544,234 @@ export class Onvif extends utils.Adapter {
     private isLoginBlocked(deviceId: string): boolean {
         const blocked = this.loginBlocked.get(deviceId);
         return !!blocked && Date.now() < blocked.until;
+    }
+
+    /**
+     * Pan, tilt and zoom of a camera: the message `ptz`, the states remote.ptz* and remote.gotoPreset, and the
+     * controls of the live view.
+     *
+     * @param message what to do, see PtzMessage
+     */
+    public async ptz(message: PtzMessage): Promise<PtzAnswer> {
+        const id = message && typeof message === 'object' ? message.id : '';
+        const cam = id ? this.ptzCam(id) : undefined;
+        if (!cam) {
+            return { error: `The camera ${id} is not connected` };
+        }
+        if (this.isLoginBlocked(id)) {
+            return { error: `The camera ${id} refuses the login` };
+        }
+        try {
+            switch (message.action) {
+                case 'move':
+                    return await this.ptzMove(id, cam, message);
+                case 'stop':
+                    this.clearPtzMove(id);
+                    await onvifRequest(callback => cam.stop({}, callback));
+                    return { result: 'stopped' };
+                case 'preset': {
+                    const preset =
+                        message.preset === undefined || message.preset === null ? '' : String(message.preset);
+                    if (!preset) {
+                        return { error: 'No preset given' };
+                    }
+                    this.clearPtzMove(id);
+                    await onvifRequest(callback => cam.gotoPreset({ preset: xmlEscape(preset) }, callback));
+                    return { result: `Moving to the preset ${preset}` };
+                }
+                case 'home':
+                    this.clearPtzMove(id);
+                    await onvifRequest(callback => cam.gotoHomePosition({}, callback));
+                    return { result: 'Moving to the home position' };
+                case 'setPreset': {
+                    const name = typeof message.name === 'string' ? message.name.trim() : '';
+                    if (!name) {
+                        return { error: 'No name given' };
+                    }
+                    await onvifRequest(callback => cam.setPreset({ presetName: xmlEscape(name) }, callback));
+                    await this.readPresets(id, cam);
+                    return { result: `Saved the preset ${name}` };
+                }
+                case 'presets':
+                    return { result: await this.readPresets(id, cam) };
+                default:
+                    return { error: `Unknown action ${String((message as { action?: unknown }).action)}` };
+            }
+        } catch (e) {
+            if (isLoginError(e)) {
+                this.loginRejected(id, cam.username, !!cam.password, e);
+            }
+            return { error: errorText(e) || 'The camera did not accept it' };
+        }
+    }
+
+    /**
+     * The connected camera of a device id.
+     *
+     * @param id device id
+     */
+    private ptzCam(id: string): OnvifCam | undefined {
+        const native = this.deviceNatives[id];
+        return native ? this.devices[native.ip] || this.devices[native.hostname] : undefined;
+    }
+
+    /**
+     * Start a continuous move, or make the running one with the same speeds longer. It stops by itself when the time
+     * is over.
+     *
+     * @param id device id
+     * @param cam the camera
+     * @param message the speeds and the time
+     */
+    private async ptzMove(id: string, cam: OnvifCam, message: PtzMessage): Promise<PtzAnswer> {
+        const x = ptzSpeed(message.x);
+        const y = ptzSpeed(message.y);
+        const zoom = ptzSpeed(message.zoom);
+        if (!x && !y && !zoom) {
+            this.clearPtzMove(id);
+            await onvifRequest(callback => cam.stop({}, callback));
+            return { result: 'stopped' };
+        }
+        const time = Math.min(PTZ_MAX_MOVE_MS, Math.max(100, Number(message.time) || PTZ_MOVE_MS));
+        const key = `${x}|${y}|${zoom}`;
+        const running = this.ptzMoves.get(id);
+        if (running) {
+            this.clearTimeout(running.timer);
+        }
+        const move: { key: string; timer: ioBroker.Timeout | undefined } = { key, timer: undefined };
+        move.timer = this.setTimeout(() => {
+            if (this.ptzMoves.get(id) === move) {
+                this.ptzMoves.delete(id);
+                cam.stop({}, (err: unknown) => {
+                    if (err) {
+                        this.log.warn(`Cannot stop the camera ${id}: ${errorText(err)}`);
+                    }
+                });
+            }
+        }, time);
+        this.ptzMoves.set(id, move);
+        if (running?.key === key) {
+            // the same move again (a held button): only longer
+            return { result: 'moving' };
+        }
+        try {
+            // some cameras refuse pan, tilt and zoom in one request: only what moves
+            await onvifRequest(callback =>
+                cam.continuousMove({ x, y, zoom, onlySendPanTilt: !zoom, onlySendZoom: !x && !y }, callback),
+            );
+        } catch (e) {
+            if (this.ptzMoves.get(id) === move) {
+                this.clearPtzMove(id);
+            }
+            throw e;
+        }
+        return { result: 'moving' };
+    }
+
+    /**
+     * Forget the running move of a camera, without stopping it.
+     *
+     * @param id device id
+     */
+    private clearPtzMove(id: string): void {
+        const running = this.ptzMoves.get(id);
+        if (running) {
+            this.clearTimeout(running.timer);
+            this.ptzMoves.delete(id);
+        }
+    }
+
+    /**
+     * What a write to a state remote.* does with PTZ, or undefined if it has nothing to do with it.
+     *
+     * @param id device id
+     * @param command the name of the state
+     * @param value the value written
+     */
+    private async ptzMessageOfState(
+        id: string,
+        command: string,
+        value: ioBroker.StateValue,
+    ): Promise<PtzMessage | undefined> {
+        const step = PTZ_STEPS[command];
+        if (step) {
+            const speed = await this.ptzSetting(id, 'ptzSpeed', 0.5, 0.05, 1);
+            const time = await this.ptzSetting(id, 'ptzStep', 500, 100, 5000);
+            return {
+                id,
+                action: 'move',
+                x: (step.x || 0) * speed,
+                y: (step.y || 0) * speed,
+                zoom: (step.zoom || 0) * speed,
+                time,
+            };
+        }
+        switch (command) {
+            case 'ptzStop':
+                return { id, action: 'stop' };
+            case 'gotoPreset':
+                return { id, action: 'preset', preset: value === null ? '' : String(value) };
+            case 'gotoHomePosition':
+                return { id, action: 'home' };
+            case 'ptzSetPreset':
+                return { id, action: 'setPreset', name: value === null ? '' : String(value) };
+            default:
+                return undefined;
+        }
+    }
+
+    /**
+     * A setting of the PTZ steps from its state, within its range.
+     *
+     * @param id device id
+     * @param name ptzSpeed or ptzStep
+     * @param def the value without a state
+     * @param min smallest value
+     * @param max biggest value
+     */
+    private async ptzSetting(id: string, name: string, def: number, min: number, max: number): Promise<number> {
+        const state = await this.getStateAsync(`${id}.remote.${name}`);
+        const value = Number(state?.val);
+        return Number.isFinite(value) && value > 0 ? Math.min(max, Math.max(min, value)) : def;
+    }
+
+    /**
+     * Read the presets of the camera again: into infos.presets and the list of remote.gotoPreset.
+     *
+     * @param id device id
+     * @param cam the camera
+     */
+    private async readPresets(id: string, cam: OnvifCam): Promise<PtzPreset[]> {
+        const presets = await onvifRequest<PresetMap>(callback => cam.getPresets({}, callback));
+        void this.json2iob.parse(`${id}.infos.presets`, presets, {
+            forceIndex: true,
+            channelName: 'Presets of active source',
+        });
+        await this.setPresetStates(id, presets);
+        return presetList(presets);
+    }
+
+    /**
+     * The presets as the values to choose from of remote.gotoPreset (token: name).
+     *
+     * @param id device id
+     * @param presets the presets by name
+     */
+    private async setPresetStates(id: string, presets: PresetMap | undefined): Promise<void> {
+        const list = presetList(presets);
+        if (!list.length) {
+            return;
+        }
+        const states: Record<string, string> = {};
+        for (const preset of list) {
+            states[preset.token] = preset.name;
+        }
+        const obj = await this.getObjectAsync(`${id}.remote.gotoPreset`);
+        if (obj?.type === 'state' && JSON.stringify(obj.common.states) !== JSON.stringify(states)) {
+            // replaced, not merged: a deleted preset disappears
+            obj.common.states = states;
+            await this.setObject(obj._id.substring(this.namespace.length + 1), obj);
+        }
     }
 
     /**
@@ -1293,6 +1581,9 @@ export class Onvif extends utils.Adapter {
         if (minorStreamUrl) {
             native.minorStreamUrl = minorStreamUrl;
         }
+        if (cam.uri?.ptz || cam.uri?.PTZ) {
+            native.ptz = true;
+        }
         const storedNative = this.storedNative(native);
         this.log.debug(
             `Creating camera ${id} with native ${JSON.stringify(storedNative)} and rinfo ${JSON.stringify(rinfo)}`,
@@ -1334,26 +1625,72 @@ export class Onvif extends utils.Adapter {
             type?: ioBroker.CommonType;
             role?: string;
             def?: ioBroker.StateValue;
+            min?: number;
+            max?: number;
+            unit?: string;
         }[] = [
             { command: 'Refresh', name: 'True = Refresh' },
             { command: 'snapshot', name: 'True = Switch On, False = Switch Off' },
             { command: 'gotoPreset', name: 'PTZ preset (1 or 001)', type: 'string', role: 'text', def: '0' },
             { command: 'gotoHomePosition', name: 'Goto Home Position' },
         ];
-        remoteArray.forEach(remote => {
-            void this.extendObject(`${id}.remote.${remote.command}`, {
-                type: 'state',
-                common: {
-                    name: remote.name || '',
-                    type: remote.type || 'boolean',
-                    role: remote.role || 'button',
-                    def: remote.def != null ? remote.def : false,
-                    write: true,
-                    read: true,
+        if (native.ptz) {
+            remoteArray.push(
+                { command: 'ptzLeft', name: 'PTZ: one step to the left' },
+                { command: 'ptzRight', name: 'PTZ: one step to the right' },
+                { command: 'ptzUp', name: 'PTZ: one step up' },
+                { command: 'ptzDown', name: 'PTZ: one step down' },
+                { command: 'ptzZoomIn', name: 'PTZ: zoom in one step' },
+                { command: 'ptzZoomOut', name: 'PTZ: zoom out one step' },
+                { command: 'ptzStop', name: 'PTZ: stop' },
+                {
+                    command: 'ptzSpeed',
+                    name: 'PTZ: speed of a step',
+                    type: 'number',
+                    role: 'level',
+                    def: 0.5,
+                    min: 0.05,
+                    max: 1,
                 },
-                native: {},
-            });
+                {
+                    command: 'ptzStep',
+                    name: 'PTZ: duration of a step',
+                    type: 'number',
+                    role: 'level',
+                    def: 500,
+                    min: 100,
+                    max: 5000,
+                    unit: 'ms',
+                },
+                {
+                    command: 'ptzSetPreset',
+                    name: 'PTZ: save the position as a new preset with this name',
+                    type: 'string',
+                    role: 'text',
+                    def: '',
+                },
+            );
+        }
+        remoteArray.forEach(remote => {
+            const common: Partial<ioBroker.StateCommon> = {
+                name: remote.name || '',
+                type: remote.type || 'boolean',
+                role: remote.role || 'button',
+                def: remote.def != null ? remote.def : false,
+                write: true,
+                read: true,
+            };
+            if (remote.min !== undefined) {
+                common.min = remote.min;
+                common.max = remote.max;
+            }
+            if (remote.unit) {
+                common.unit = remote.unit;
+            }
+            void this.extendObject(`${id}.remote.${remote.command}`, { type: 'state', common, native: {} });
         });
+        // the presets as a list to choose from in admin and vis
+        void this.setPresetStates(id, presets as PresetMap | undefined);
 
         void this.json2iob.parse(`${id}.general`, cam, {
             forceIndex: true,
@@ -1834,6 +2171,14 @@ export class Onvif extends utils.Adapter {
             if (this.watchdogInterval) {
                 this.clearInterval(this.watchdogInterval);
             }
+            // a camera that is moving now stops
+            for (const id of [...this.ptzMoves.keys()]) {
+                const cam = this.ptzCam(id);
+                this.clearPtzMove(id);
+                if (cam) {
+                    cam.stop({}, () => {});
+                }
+            }
             // Drop the 'event' listeners so the onvif pull loops stop themselves.
             for (const hostname in this.devices) {
                 const cam = this.devices[hostname];
@@ -1931,6 +2276,13 @@ export class Onvif extends utils.Adapter {
                     this.sendTo(obj.from, obj.command, url, obj.callback);
                 }
             }
+            if (obj.command === 'ptz') {
+                // always answers: the live view waits for it
+                const answer = await this.ptz(obj.message as PtzMessage);
+                if (obj.callback) {
+                    this.sendTo(obj.from, obj.command, answer, obj.callback);
+                }
+            }
             if (obj.command === 'getSnapshot') {
                 const message = obj.message as GetSnapshotMessage;
                 this.log.debug(`getSnapshot for ${obj.message}`);
@@ -1968,6 +2320,15 @@ export class Onvif extends utils.Adapter {
                     return;
                 }
                 const cam = this.devices[deviceObject.native.ip];
+                if (command === 'ptzSpeed' || command === 'ptzStep') {
+                    // settings of the steps: confirmed within their range
+                    const value =
+                        command === 'ptzSpeed'
+                            ? Math.min(1, Math.max(0.05, Math.abs(ptzSpeed(state.val)) || 0.5))
+                            : Math.min(5000, Math.max(100, Math.round(Number(state.val)) || 500));
+                    await this.setState(id, value, true);
+                    return;
+                }
                 // the state is remote.Refresh, the README called it remote.refresh: accept both
                 if (command && command.toLowerCase() === 'refresh') {
                     if (!cam) {
@@ -2009,17 +2370,24 @@ export class Onvif extends utils.Adapter {
                     this.log.warn(`No camera found for ${deviceId} with ip ${deviceObject.native.ip}`);
                     return;
                 }
-                if (command === 'gotoPreset') {
-                    await onvifRequest(callback => cam.gotoPreset({ preset: state.val as string }, callback))
-                        .then(res => {
-                            this.log.info(`Result of command ${command} on device ${deviceId}: ${JSON.stringify(res)}`);
-                        })
-                        .catch(e => {
-                            this.log.error(`Error while executing command ${command} on device ${deviceId}: ${e}`);
-                        });
+                const ptzMessage = await this.ptzMessageOfState(deviceId, command, state.val);
+                if (ptzMessage) {
+                    const answer = await this.ptz(ptzMessage);
+                    if (answer.error) {
+                        this.log.error(
+                            `Error while executing command ${command} on device ${deviceId}: ${answer.error}`,
+                        );
+                    } else {
+                        this.log.debug(
+                            `Result of command ${command} on device ${deviceId}: ${JSON.stringify(answer.result)}`,
+                        );
+                    }
+                    if (command === 'ptzSetPreset' && !answer.error) {
+                        await this.setState(id, state.val, true);
+                    }
                     return;
                 }
-                // any other method of the Cam, called with empty options (remote.gotoHomePosition)
+                // any other method of the Cam, called with empty options: no state of this version comes here
                 const method = (cam as unknown as Record<string, unknown>)[command];
                 if (method) {
                     await onvifRequest(callback =>

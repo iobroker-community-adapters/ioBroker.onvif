@@ -56,6 +56,15 @@ export function errorText(error: unknown): string {
     return '';
 }
 
+/**
+ * A text for an XML element: the onvif library puts preset names and tokens into its requests as they are.
+ *
+ * @param text the text
+ */
+export function xmlEscape(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 // toLong taken from NPM package 'ip'
 export function toLong(ip: string): number {
     let ipl = 0;

@@ -77,10 +77,10 @@ describe('help', () => {
       assert.equal(typeof write, 'boolean', command);
       assert.ok(help.includes(command), command);
     }
-    // only discover and manualSearch create devices
+    // discover and manualSearch create devices, ptz moves a camera
     // the answer comes from the context of the vm: copy it into an array of this one
     const writing = [...commands.filter((c) => c.write).map((c) => c.command)];
-    assert.deepEqual(writing.sort(), ['discover', 'manualSearch']);
+    assert.deepEqual(writing.sort(), ['discover', 'manualSearch', 'ptz']);
     assert.ok(help.includes('sendTo onvif.0'));
     assert.ok(help.includes('How to talk to the user:'));
   });

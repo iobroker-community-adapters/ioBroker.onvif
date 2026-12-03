@@ -57,6 +57,9 @@ live view (one picture after the other) with the stream URLs without password, e
 discover cameras, add a camera by its IP address, change the user and password (or the credential) of a camera, read
 its infos again and delete it.
 
+For a PTZ camera the live view has controls: arrows (press and hold, also the arrow keys), zoom, speed, the home
+position and the presets of the camera.
+
 ## States
 
 onvif.0.IP_PORT.events Events of the camera like e.g. motion detection. Sometimes you have to trigger the event to see it.
@@ -75,9 +78,21 @@ onvif.0.IP_PORT.remote.Refresh Updating the info data
 
 onvif.0.IP_PORT.remote.gotoHomePosition Set PTZ camera to home position
 
-onvif.0.IP_PORT.remote.gotoPreset Select PTZ camera preset number
+onvif.0.IP_PORT.remote.gotoPreset Select PTZ camera preset number (the presets of the camera are offered as values)
 
 onvif.0.IP_PORT.remote.snapshot Save snapshot to onvif.0.IP_PORT.snapshot
+
+Only for PTZ cameras:
+
+onvif.0.IP_PORT.remote.ptzLeft, ptzRight, ptzUp, ptzDown, ptzZoomIn, ptzZoomOut Move the camera one step (button)
+
+onvif.0.IP_PORT.remote.ptzSpeed Speed of a step, 0.05 to 1 (default 0.5)
+
+onvif.0.IP_PORT.remote.ptzStep Duration of a step in ms, 100 to 5000 (default 500)
+
+onvif.0.IP_PORT.remote.ptzStop Stop a move
+
+onvif.0.IP_PORT.remote.ptzSetPreset Save the current position as a new preset with the name written here
 
 ## Message
 
@@ -103,6 +118,22 @@ The message "getSnapshot" with `{ id: '192_168_178_100_80' }` answers `{ img: { 
 
 The message "getSnapshotDataUrl" with `{ id: '192_168_178_100_80' }` always answers: the picture as
 `data:image/jpeg;base64,...`, or `''` if there is none (used by the device manager).
+
+The message "ptz" moves a PTZ camera and always answers `{ result }` or `{ error }`:
+
+```javascript
+// move to the right at half speed for 2 seconds (at most 10 s; "stop" ends it earlier)
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'move', x: 0.5, y: 0, zoom: 0, time: 2000 });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'stop' });
+// the presets: { result: [{ token: '1', name: 'Gate' }, ...] }
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'presets' }, (result) => log(result));
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'preset', preset: '1' });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'home' });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'setPreset', name: 'Gate' });
+```
+
+`x` pans (> 0 to the right), `y` tilts (> 0 up), `zoom` > 0 zooms in; each from -1 to 1. A move stops by itself when
+`time` is over, so a lost "stop" does not drive the camera to its end stop.
 
 The message "help" (`sendTo('onvif.0', 'help', {}, result => ...)`) answers `{ help, commands }`: a description of all
 messages and states for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands, each with
@@ -351,6 +382,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) New layout of the settings: tabs "Discovery", "Snapshots" and "Cameras"; "high resolution" applies to all snapshots and is always shown
 - (GermanBluefox) A camera that refuses the login is no longer asked every 30 seconds, which kept Reolink cameras locked: the next try is after 5 minutes, then after up to an hour. Snapshots are not requested meanwhile; discovery and manual search no longer add such a camera
 - (GermanBluefox) A camera password that cannot be decrypted is no longer overwritten with an empty one
+- (GermanBluefox) PTZ: controls in the live view of the device manager, the message "ptz" and the states `remote.ptzLeft` ... `remote.ptzZoomOut`, `remote.ptzStop`, `remote.ptzSpeed`, `remote.ptzStep` and `remote.ptzSetPreset`; `remote.gotoPreset` offers the presets of the camera
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

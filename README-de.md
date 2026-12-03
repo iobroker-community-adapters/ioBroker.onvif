@@ -56,6 +56,9 @@ eine Live-Ansicht (ein Bild nach dem anderen) mit den Stream-URLs ohne Passwort,
 Kameras suchen, eine Kamera über ihre IP-Adresse hinzufügen, Benutzer und Passwort (oder die Zugangsdaten) einer Kamera
 ändern, ihre Infos neu lesen und sie löschen.
 
+Bei einer PTZ-Kamera hat die Live-Ansicht eine Steuerung: Pfeile (gedrückt halten, auch die Pfeiltasten), Zoom,
+Geschwindigkeit, die Grundstellung und die Presets der Kamera.
+
 ## Datenpunkte
 
 onvif.0.IP_PORT.events Events der Kamera wie z.b. Bewegungserkennung. Manchmal muss ein Event ausgelöst werden damit er angezeigt wird.
@@ -74,9 +77,21 @@ onvif.0.IP_PORT.remote.Refresh Aktualisierung der Infodaten
 
 onvif.0.IP_PORT.remote.gotoHomePosition PTZ Kamera in die HomePosition setzen
 
-onvif.0.IP_PORT.remote.gotoPreset PTZ Kamera Preset Nummer auswählen
+onvif.0.IP_PORT.remote.gotoPreset PTZ Kamera Preset Nummer auswählen (die Presets der Kamera stehen zur Auswahl)
 
 onvif.0.IP_PORT.remote.snapshot Speichert ein snapshot unter onvif.0.IP_PORT.snapshot
+
+Nur bei PTZ-Kameras:
+
+onvif.0.IP_PORT.remote.ptzLeft, ptzRight, ptzUp, ptzDown, ptzZoomIn, ptzZoomOut Bewegt die Kamera einen Schritt (Taster)
+
+onvif.0.IP_PORT.remote.ptzSpeed Geschwindigkeit eines Schritts, 0.05 bis 1 (Standard 0.5)
+
+onvif.0.IP_PORT.remote.ptzStep Dauer eines Schritts in ms, 100 bis 5000 (Standard 500)
+
+onvif.0.IP_PORT.remote.ptzStop Hält die Bewegung an
+
+onvif.0.IP_PORT.remote.ptzSetPreset Speichert die aktuelle Position als neues Preset mit dem hier geschriebenen Namen
 
 ## Message
 
@@ -93,6 +108,22 @@ sendTo("onvif.0", "snapshot", "192_168_178_100_80", (result) => {
   }
 });
 ```
+
+Die Message "ptz" bewegt eine PTZ-Kamera und antwortet immer mit `{ result }` oder `{ error }`:
+
+```javascript
+// 2 Sekunden mit halber Geschwindigkeit nach rechts (höchstens 10 s; "stop" beendet es früher)
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'move', x: 0.5, y: 0, zoom: 0, time: 2000 });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'stop' });
+// die Presets: { result: [{ token: '1', name: 'Tor' }, ...] }
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'presets' }, (result) => log(result));
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'preset', preset: '1' });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'home' });
+sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'setPreset', name: 'Tor' });
+```
+
+`x` schwenkt (> 0 nach rechts), `y` neigt (> 0 nach oben), `zoom` > 0 zoomt hinein; jeweils von -1 bis 1. Eine
+Bewegung hält von selbst an, wenn `time` abgelaufen ist: ein verlorenes "stop" fährt die Kamera nicht bis zum Anschlag.
 
 ## Bewegungsmeldung zu Telegram
 
