@@ -143,6 +143,7 @@
     "mode": "daemon",
     "type": "infrastructure",
     "compact": true,
+    "nogit": true,
     "connectionType": "local",
     "messagebox": true,
     "supportedMessages": {
@@ -222,7 +223,10 @@
     "serverPort": 8095,
     "overwritePort": null,
     "overwriteUrl": null,
-    "ignoreIps": ""
+    "ignoreIps": "",
+    "startIp": "192.168.178.1",
+    "endIp": "192.168.178.255",
+    "port": "80, 7575, 8000, 8080, 8081, 8899"
   },
   "objects": [],
   "instanceObjects": []

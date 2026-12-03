@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 
 // Load the adapter like testSnapshot.js, stubbing the ioBroker runtime and the camera libraries.
-const source = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+// the compiled adapter: run `npm run build` first
+const source = fs.readFileSync(path.join(__dirname, '..', 'build', 'main.js'), 'utf8');
 
 /** The answer of the message "help" */
 function askHelp() {
@@ -29,19 +30,21 @@ function askHelp() {
     json2iob: class {},
     onvif: {},
     xml2js: {},
-    'node:util': require('node:util'),
+    './lib/utils': require('../build/lib/utils'),
     'node:http': require('node:http'),
   };
+  const fakeModule = { exports: {} };
   /** @type {any} */
   const context = {
-    module: { exports: {} },
+    module: fakeModule,
+    exports: fakeModule.exports,
     Buffer,
     require: (name) => {
       assert.ok(Object.hasOwn(modules, name), `Unexpected dependency: ${name}`);
       return modules[name];
     },
   };
-  vm.runInNewContext(source, context, { filename: 'main.js' });
+  vm.runInNewContext(source, context, { filename: 'build/main.js' });
   const adapter = context.module.exports();
   return adapter.onMessage({ command: 'help', from: 'system.adapter.test.0', callback: { id: 1 } }).then(() => {
     assert.equal(answers.length, 1);

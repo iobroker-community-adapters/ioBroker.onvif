@@ -1,0 +1,112 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+`iobroker.onvif` connects ONVIF IP cameras to ioBroker. It finds them (WS-Discovery at the start, or a manual
+IP/port range search from the settings), logs in, creates one device per camera with its infos, stream and snapshot
+URLs, writes the events of the camera (motion, tampering, ...) into states, takes snapshots and moves PTZ cameras to
+presets. The camera protocol is done by the npm package `onvif` (callback API).
+
+TypeScript (CommonJS output). Sources live in `src/`, the published/runnable code is the compiled `build/`
+(`package.json` `main` is `build/main.js`). `build/` is gitignored — always run the build before starting the
+adapter or the tests.
+
+## Commands
+
+```bash
+npm run build                             # tsc -p tsconfig.build.json  -> build/
+npm run watch                             # same in watch mode
+npm run check                             # type check only (tsconfig.json, noEmit)
+npm run lint                              # eslint (@iobroker/eslint-config, flat config)
+npx eslint -c eslint.config.mjs --fix src # autofix + prettier formatting
+
+npm run test:unit                         # mocha test/test*.js against build/main.js (build first!)
+npm run test:package                      # validates package.json / io-package.json / admin JSON (fast)
+npm run test:integration                  # starts a real js-controller + adapter instance
+npm run translate                         # translate-adapter, admin/i18n/en.json is the reference
+npm run release-patch                     # @alcalzone/release-script, moves README changelog into io-package news
+```
+
+There is deliberately **no `prepare` script** — `npm ci`/`npm install` does not build. Because `build/` is neither
+committed nor built on install, `common.nogit` is `true` in `io-package.json`: the adapter can only be installed
+from npm, not from GitHub. The integration test requires that **no** js-controller is running on the machine.
+
+TypeScript stays on 6.x (`dependabot.yml` ignores its majors): TypeScript 7 has no JavaScript API, and
+typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
+
+## Architecture
+
+| Path | Content |
+| --- | --- |
+| `src/main.ts` | the whole adapter: one `Onvif extends utils.Adapter` class, plus `HELP`/`COMMANDS` |
+| `src/lib/types.ts` | `DeviceNative` (native of a camera device), `OnvifCam` (Cam + watchdog fields), event and message shapes |
+| `src/lib/utils.ts` | `maskPassword`, IP range helpers (`generateRange`, `toLong`, `fromLong`) |
+| `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
+| `admin/jsonConfig.json` | the settings; `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text) |
+
+`src/lib/adapter-config.d.ts` is hand-maintained and must be kept in sync with `native` in `io-package.json` **and**
+with `admin/jsonConfig.json` — nothing generates it. `startIp`/`endIp`/`port` are only used by the settings: they
+are sent with the message `manualSearch`.
+
+### Cameras
+
+- Device id: `<hostname>_<port>` with `.` → `_`. `native` (`DeviceNative`) holds ip, port, hostname, user,
+  password and the snapshot/stream URLs; it is what `onReady` reconnects with. Each camera keeps its own
+  credentials — `config.user`/`password` are only used for the discovery.
+- `this.devices` maps hostname (and after a reconnect also the IP) → `OnvifCam`; `this.deviceNatives` maps device
+  id → native. Remote commands look the camera up by `native.ip`.
+- `fetchCameraInfos()` reads everything from the camera and writes it with `json2iob` under `infos.*`, `general.*`,
+  creates the device, its channels, `connection` and the `remote.*` buttons. It runs at every start and on
+  `remote.Refresh`.
+
+### Events and watchdog
+
+Attaching the first `event` listener starts the pull-point loop of the `onvif` library. Every event becomes
+`events.<topic>` (topic after `:` with `.` → `_`, simple items with several values get `_<name>`).
+
+The library's pull loop dies silently on errors it does not retry (camera reboot). `checkCameras()` runs every 30 s
+and rebuilds a camera (`rebuildCamera()`: new `Cam`, new listeners) when it was silent > 100 s, or > 20 s after a
+non-retryable error. Errors in `RETRY_ERROR_CODES` are churn the library recovers from by itself: they are only
+logged at debug level and do not take `connection` down. `unloaded` stops a rebuild that is in flight.
+
+### Snapshots
+
+`getSnapshot(id)` shares a running request and reuses a finished one for 500 ms from its start
+(`snapshotRequests`, a `WeakMap` keyed by the native object, so a replaced native gets a new entry). Failures are
+not cached. With a snapshot URL (and without `useHighRes`) it uses `urllib` with Basic auth and retries with Digest
+on 401; otherwise ffmpeg grabs one frame from the RTSP stream (sub stream, or main stream with `useHighRes`), with a
+15 s timeout. `fluent-ffmpeg` and the ffmpeg/ffprobe installers are loaded on first use with `require()`.
+
+The optional HTTP server (`activateServer`, `serverPort`) serves `/<device id>` without password.
+
+### Messages
+
+`help` answers `HELP` and `COMMANDS` for AI agents. **Keep them in sync with `onMessage`**: `test/testHelp.js` reads
+the `obj.command === '...'` comparisons out of `build/main.js` between `async onMessage(` and `async onStateChange(`,
+so keep that form and that method order.
+
+### Tests
+
+`test/testSnapshot.js` and `test/testHelp.js` run `build/main.js` in a `vm` context with a stubbed `require`. A new
+import in `src/main.ts` must be added to the `modules` map of both tests, otherwise they fail with
+"Unexpected dependency". The CI runs them as `test:unit` after the build (`build: true`).
+
+### Kept from the JS version on purpose
+
+- `cleanOldVersion()` deletes **all** objects of the instance when the state `oldVersionCleaned` is missing (the
+  1.0.0 migration). Do not delete that state.
+- `getSnapshotUri({ ProfileToken })`: the library reads `profileToken`, so every profile gets the snapshot URL of the
+  active source. Fixing it can change `native.snapshotUrl` of existing cameras.
+- `deviceProfiles.reverse()` reorders the array that is written to `infos.deviceProfiles`.
+- In the discovery scopes a repeated key becomes `[key, value]` instead of `[firstValue, value]` (only logged).
+- `serverPort` is saved as text by the settings; `listen()` takes a numeric string as a port.
+- PTZ commands (`gotoPreset`, `gotoHomePosition`) do not pass a profile token: the library uses its active source.
+
+## Release flow
+
+Changelog lives in `README.md` under the `### **WORK IN PROGRESS**` placeholder comment; `release-script` (config in
+`.releaseconfig.json`) moves it into `io-package.json` `common.news`. CI (`.github/workflows/test-and-release.yml`)
+type-checks, lints and runs `test:package`, then builds and runs `test:unit` and `test:integration` on Node
+22/24/26 × Linux/Windows/macOS, and publishes to npm on version tags.

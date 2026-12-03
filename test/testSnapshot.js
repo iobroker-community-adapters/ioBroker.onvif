@@ -10,7 +10,8 @@ const { EventEmitter } = require('node:events');
 const { PassThrough } = require('node:stream');
 
 // Exercise the adapter itself, stubbing only camera I/O and the ioBroker runtime.
-const source = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+// the compiled adapter: run `npm run build` first
+const source = fs.readFileSync(path.join(__dirname, '..', 'build', 'main.js'), 'utf8');
 // Complete, decodable 1x1 JPEG, including binary zero bytes.
 const image = Buffer.from(
   '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyOiiiuw5D/9k=',
@@ -49,12 +50,14 @@ function setup(request = async () => ({ status: 200, data: image })) {
     json2iob: class {},
     onvif: {},
     xml2js: {},
-    'node:util': require('node:util'),
+    './lib/utils': require('../build/lib/utils'),
     'node:http': http,
   };
+  const fakeModule = { exports: {} };
   /** @type {any} */
   const context = {
-    module: { exports: {} },
+    module: fakeModule,
+    exports: fakeModule.exports,
     Buffer,
     Date: { now: () => now },
     require: (name) => {
@@ -62,7 +65,7 @@ function setup(request = async () => ({ status: 200, data: image })) {
       return modules[name];
     },
   };
-  vm.runInNewContext(source, context, { filename: 'main.js' });
+  vm.runInNewContext(source, context, { filename: 'build/main.js' });
   const adapter = context.module.exports();
   adapter.deviceNatives.c3 = { snapshotUrl: 'http://camera/c3', user: 'test', password: 'test' };
   adapter.deviceNatives.c4 = { snapshotUrl: 'http://camera/c4', user: 'test', password: 'test' };

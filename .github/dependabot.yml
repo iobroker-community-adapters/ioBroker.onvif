@@ -17,6 +17,10 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - 'version-update:semver-major'
+      # TypeScript 7 has no JavaScript API any more, which typescript-eslint (@iobroker/eslint-config) needs
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
     cooldown:
       default-days: 7
 
