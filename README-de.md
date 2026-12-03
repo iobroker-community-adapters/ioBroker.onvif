@@ -57,7 +57,8 @@ Kameras suchen, eine Kamera über ihre IP-Adresse hinzufügen, Benutzer und Pass
 ändern, ihre Infos neu lesen und sie löschen.
 
 Bei einer PTZ-Kamera hat die Live-Ansicht eine Steuerung: Pfeile (gedrückt halten, auch die Pfeiltasten), Zoom,
-Geschwindigkeit, die Grundstellung und die Presets der Kamera.
+Geschwindigkeit, die Grundstellung und die Presets der Kamera. Die Grundstellung fehlt, wenn die Kamera meldet, dass sie
+keine hat (z. B. Reolink).
 
 ## Datenpunkte
 
@@ -115,7 +116,8 @@ Die Message "ptz" bewegt eine PTZ-Kamera und antwortet immer mit `{ result }` od
 // 2 Sekunden mit halber Geschwindigkeit nach rechts (höchstens 10 s; "stop" beendet es früher)
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'move', x: 0.5, y: 0, zoom: 0, time: 2000 });
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'stop' });
-// die Presets: { result: [{ token: '1', name: 'Tor' }, ...] }
+// die Presets: { result: [{ token: '1', name: 'Tor' }, ...], home: true } - home: false, wenn die Kamera keine
+// Grundstellung hat (laut ihren PTZ-Knoten); "home" wird dann abgelehnt
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'presets' }, (result) => log(result));
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'preset', preset: '1' });
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'home' });
@@ -314,7 +316,7 @@ Wenn die Kamera keine Snapshot Unterstützng hat wird mit ffmpeg ein snapshot au
 Der Adapter bringt die Web-Komponente `<iob-onvif-camera>` mit (`common.webComponents`): Die Hosts für
 ioBroker-Web-Komponenten (vis-2, devices, Aura, admin) bieten sie in ihrer Palette an. Sie zeigt das Bild einer
 Kamera, ein Bild nach dem anderen: Das nächste wird „Abrufintervall“ ms nach dem Eintreffen des letzten angefordert
-(Standard 1000 ms), und nur, solange das Element sichtbar ist. Ein Klick öffnet das Bild groß in einem Dialog
+(Standard 3000 ms: ein Bild einer 4K-Kamera ist etwa 1 MB groß), und nur, solange das Element sichtbar ist. Ein Klick öffnet das Bild groß in einem Dialog
 (Standard alle 300 ms).
 
 Bei einer PTZ-Kamera (einer mit den Datenpunkten `remote.ptz*`) hat sie eine PTZ-Steuerung: Pfeile (gedrückt halten;

@@ -119,6 +119,34 @@ function get(port, camera) {
   });
 }
 
+describe('Snapshot errors', () => {
+  it('logs the error of a request, not the whole request with its socket', async () => {
+    const timeout = Object.assign(new Error('Request timeout for 7000 ms'), {
+      name: 'HttpClientRequestTimeoutError',
+      res: { socket: { bytesRead: 26784410 } },
+    });
+    const { adapter } = setup(async () => {
+      throw timeout;
+    });
+    const errors = [];
+    adapter.log.error = (message) => errors.push(message);
+    assert.equal(await adapter.getSnapshot('c3'), undefined);
+    assert.deepEqual(errors, ['Cannot get the snapshot of c3: Request timeout for 7000 ms']);
+  });
+
+  it('logs the start of an error page of the camera', async () => {
+    const page = Buffer.from(`<html><body>${'Internal error '.repeat(40)}</body></html>`);
+    const answers = [{ status: 401 }, { status: 500, data: page }];
+    const { adapter } = setup(async () => answers.shift());
+    const errors = [];
+    adapter.log.error = (message) => errors.push(message);
+    assert.equal(await adapter.getSnapshot('c3'), undefined);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /^Cannot get the snapshot of c3 \(digest auth\): HTTP 500 <html><body>Internal error /);
+    assert.ok(errors[0].length < 300, 'the page is cut');
+  });
+});
+
 describe('Snapshot concurrency and freshness', () => {
   it('shares a pending fetch even beyond 500 ms and retries immediately after a slow completion', async () => {
     const pending = deferred();
@@ -737,11 +765,28 @@ describe('PTZ', () => {
         { token: '1', name: 'Gate' },
         { token: '2', name: 'Garden' },
       ],
+      home: true,
     });
     assert.deepEqual({ ...objects['cam_80.remote.gotoPreset'].common.states }, { 1: 'Gate', 2: 'Garden' });
     assert.equal((await adapter.ptz({ id: 'cam_80', action: 'setPreset', name: 'Door' })).result, 'Saved the preset Door');
     assert.deepEqual(requests[3], ['setPreset', { presetName: 'Door' }]);
     assert.equal(requests[4][0], 'getPresets');
+  });
+
+  it('offers no home position when the PTZ nodes of the camera have none', async () => {
+    const { ptzHomeSupported } = require('../build/lib/utils');
+    // GetNodes as the onvif library gives it: by token, "true"/"false" as booleans
+    assert.equal(ptzHomeSupported({ PTZNODE_1: { name: 'PTZ', homeSupported: false } }), false);
+    assert.equal(ptzHomeSupported({ a: { homeSupported: false }, b: { homeSupported: true } }), true);
+    assert.equal(ptzHomeSupported({ a: { name: 'PTZ' } }), undefined, 'not said: offered');
+    assert.equal(ptzHomeSupported(undefined), undefined);
+
+    const { adapter, requests } = ptzSetup();
+    adapter.deviceNatives.cam_80.ptzHome = false;
+    assert.match((await adapter.ptz({ id: 'cam_80', action: 'home' })).error, /no home position/);
+    await adapter.onStateChange('onvif.0.cam_80.remote.gotoHomePosition', { val: true, ack: false });
+    assert.equal(requests.filter(([name]) => name === 'gotoHomePosition').length, 0);
+    assert.equal((await adapter.ptz({ id: 'cam_80', action: 'presets' })).home, false);
   });
 
   it('refuses a camera that is not connected or refuses the login, and answers the message always', async () => {

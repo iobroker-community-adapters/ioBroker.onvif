@@ -58,7 +58,7 @@ discover cameras, add a camera by its IP address, change the user and password (
 its infos again and delete it.
 
 For a PTZ camera the live view has controls: arrows (press and hold, also the arrow keys), zoom, speed, the home
-position and the presets of the camera.
+position and the presets of the camera. The home position is left out if the camera says it has none (e.g. Reolink).
 
 ## States
 
@@ -125,7 +125,8 @@ The message "ptz" moves a PTZ camera and always answers `{ result }` or `{ error
 // move to the right at half speed for 2 seconds (at most 10 s; "stop" ends it earlier)
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'move', x: 0.5, y: 0, zoom: 0, time: 2000 });
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'stop' });
-// the presets: { result: [{ token: '1', name: 'Gate' }, ...] }
+// the presets: { result: [{ token: '1', name: 'Gate' }, ...], home: true } - home: false if the camera has no home
+// position (its PTZ nodes say so); "home" is refused then
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'presets' }, (result) => log(result));
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'preset', preset: '1' });
 sendTo('onvif.0', 'ptz', { id: '192_168_178_100_80', action: 'home' });
@@ -321,7 +322,8 @@ If the camera does not have snapshot support, ffmpeg will create a snapshot from
 
 The adapter brings the web component `<iob-onvif-camera>` (`common.webComponents`): the hosts of ioBroker web
 components (vis-2, devices, Aura, admin) offer it in their palette. It shows the picture of a camera, one picture
-after the other: the next one is requested "Polling interval" ms after the last one arrived (default 1000 ms), and
+after the other: the next one is requested "Polling interval" ms after the last one arrived (default 3000 ms: a
+picture of a 4K camera is about 1 MB), and
 only while the element is visible. A click opens the picture big in a dialog (default every 300 ms).
 
 For a PTZ camera (one with the states `remote.ptz*`) it has PTZ controls: arrows (press and hold; on the focused
@@ -401,8 +403,9 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) New layout of the settings: tabs "Discovery", "Snapshots" and "Cameras"; "high resolution" applies to all snapshots and is always shown
 - (GermanBluefox) A camera that refuses the login is no longer asked every 30 seconds, which kept Reolink cameras locked: the next try is after 5 minutes, then after up to an hour. Snapshots are not requested meanwhile; discovery and manual search no longer add such a camera
 - (GermanBluefox) A camera password that cannot be decrypted is no longer overwritten with an empty one
-- (GermanBluefox) PTZ: controls in the live view of the device manager, the message "ptz" and the states `remote.ptzLeft` ... `remote.ptzZoomOut`, `remote.ptzStop`, `remote.ptzSpeed`, `remote.ptzStep` and `remote.ptzSetPreset`; `remote.gotoPreset` offers the presets of the camera
+- (GermanBluefox) PTZ: controls in the live view of the device manager, the message "ptz" and the states `remote.ptzLeft` ... `remote.ptzZoomOut`, `remote.ptzStop`, `remote.ptzSpeed`, `remote.ptzStep` and `remote.ptzSetPreset`; `remote.gotoPreset` offers the presets of the camera; a camera without a home position (e.g. Reolink) gets no home button
 - (GermanBluefox) Added the web component "ONVIF camera" for vis-2, devices and Aura: the picture of a camera, big on a click, with PTZ controls for a PTZ camera
+- (GermanBluefox) A failed snapshot is logged with its reason (e.g. "Request timeout for 7000 ms") instead of the whole request
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

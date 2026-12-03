@@ -41,6 +41,29 @@ export function withLoginHint<T>(error: T, xml: unknown): T {
 }
 
 /**
+ * Whether a PTZ camera has a home position, from its PTZ nodes (GetNodes): one node with HomeSupported is enough.
+ * `undefined` when the nodes do not say: then the home position is offered and the camera decides.
+ *
+ * @param nodes the nodes by token, as the onvif library gives them
+ */
+export function ptzHomeSupported(nodes: unknown): boolean | undefined {
+    if (!nodes || typeof nodes !== 'object') {
+        return undefined;
+    }
+    let supported: boolean | undefined;
+    for (const node of Object.values(nodes)) {
+        const home = node && typeof node === 'object' ? (node as { homeSupported?: unknown }).homeSupported : undefined;
+        if (home === true) {
+            return true;
+        }
+        if (home === false) {
+            supported = false;
+        }
+    }
+    return supported;
+}
+
+/**
  * The message of an error (also of one from another realm, where `instanceof Error` fails), or the text itself;
  * '' for anything else.
  *

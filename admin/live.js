@@ -137,14 +137,22 @@
             const vector = button.dataset.move.split(',').map(Number);
             button.addEventListener('pointerdown', event => {
                 event.preventDefault();
-                button.setPointerCapture(event.pointerId);
                 startMove(vector, button);
+                try {
+                    // the release comes to the button even when the pointer left it meanwhile
+                    button.setPointerCapture(event.pointerId);
+                } catch {
+                    // a pointer the browser does not know: pointerup ends the move
+                }
             });
             button.addEventListener('pointerup', () => stopMove());
             button.addEventListener('pointercancel', () => stopMove());
             button.addEventListener('lostpointercapture', () => stopMove());
         }
-        document.getElementById('home').addEventListener('click', () => send({ action: 'home' }));
+        const home = document.getElementById('home');
+        // false when the adapter says with the presets that the camera has none (e.g. Reolink)
+        let hasHome = true;
+        home.addEventListener('click', () => hasHome && send({ action: 'home' }));
         window.addEventListener('blur', () => stopMove());
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -169,7 +177,7 @@
                 if (!event.repeat) {
                     startMove(keys[event.key]);
                 }
-            } else if (event.key === 'Home') {
+            } else if (event.key === 'Home' && hasHome) {
                 send({ action: 'home' });
             }
         });
@@ -190,6 +198,9 @@
                     presets.appendChild(option);
                 }
                 presets.hidden = !list.length;
+                hasHome = !answer || answer.home !== false;
+                // keeps its place in the pad
+                home.style.visibility = hasHome ? '' : 'hidden';
             });
         }
         presets.addEventListener('change', () => {

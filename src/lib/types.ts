@@ -34,6 +34,8 @@ export interface DeviceNative {
     minorStreamUrl?: string;
     /** the camera has a PTZ service: it gets the states remote.ptz* and the controls in the live view */
     ptz?: boolean;
+    /** false: its PTZ nodes say it has no home position (GetNodes); the controls offer none then */
+    ptzHome?: boolean;
 }
 
 /** user and password of a camera, or for the discovery */
@@ -187,6 +189,8 @@ export interface PtzPreset {
 export interface PtzAnswer {
     result?: string | PtzPreset[];
     error?: string;
+    /** with the presets: false if the camera has no home position */
+    home?: boolean;
 }
 
 /** the presets as `getPresets()` of the library gives them: by name */

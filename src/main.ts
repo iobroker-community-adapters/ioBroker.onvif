@@ -36,7 +36,15 @@ import type {
     SnapshotRequest,
     UsedResourcesApi,
 } from './lib/types';
-import { errorText, generateRange, isLoginError, maskPassword, withLoginHint, xmlEscape } from './lib/utils';
+import {
+    errorText,
+    generateRange,
+    isLoginError,
+    maskPassword,
+    ptzHomeSupported,
+    withLoginHint,
+    xmlEscape,
+} from './lib/utils';
 
 /**
  * The commands onMessage answers, for the answer of `help`; `write`: the command has an effect beyond returning
@@ -73,10 +81,11 @@ Commands (sendTo onvif.0):
   {img: {base64: "<the JPEG as base64>"}} instead (smaller and easier to use, e.g. as data:image/jpeg;base64,...).
 - getSnapshotDataUrl {id}: the picture as "data:image/jpeg;base64,...", or "" if there is none; always answers.
 - ptz {id, action, ...}: pan, tilt and zoom of a PTZ camera (one that has onvif.0.<id>.remote.ptzLeft); answers
-  {result} or {error}. action "presets": the list [{token, name}]; "preset" {preset: "<token>"}: moves it to that
-  preset; "home": to its home position; "move" {x, y, zoom, time}: moves it with these speeds (-1..1; x > 0 right,
-  y > 0 up, zoom > 0 in) until time (ms, default 1000, at most 10000) is over or "stop" comes; "stop";
-  "setPreset" {name}: saves the position as a new preset.
+  {result} or {error}. action "presets": the list [{token, name}] as result, and home: false if the camera has no
+  home position; "preset" {preset: "<token>"}: moves it to that preset; "home": to its home position;
+  "move" {x, y, zoom, time}: moves it with these speeds (-1..1; x > 0 right, y > 0 up, zoom > 0 in) until time
+  (ms, default 1000, at most 10000) is over or "stop" comes; "stop"; "setPreset" {name}: saves the position as a
+  new preset.
 - help: this text and the list of commands with their write flag.
 - discover {user, password, credentialId?}, manualSearch {startIp, endIp, port, user, password, credentialId?}:
   for the settings, not for agents (they log in to the cameras they find and create their devices).
@@ -152,6 +161,17 @@ function ptzSpeed(value: unknown): number {
         return 0;
     }
     return Math.round(Math.min(1, Math.max(-1, speed)) * 100) / 100;
+}
+
+/**
+ * The start of the body of an HTTP answer, for the log: an error page of a camera can be long.
+ *
+ * @param data the body
+ */
+function responseText(data: unknown): string {
+    const text = Buffer.isBuffer(data) ? data.toString() : typeof data === 'string' ? data : '';
+    const short = text.replace(/\s+/g, ' ').trim();
+    return short.length > 200 ? `${short.substring(0, 200)}...` : short;
 }
 
 /**
@@ -580,6 +600,9 @@ export class Onvif extends utils.Adapter {
                     return { result: `Moving to the preset ${preset}` };
                 }
                 case 'home':
+                    if (this.deviceNatives[id]?.ptzHome === false) {
+                        return { error: 'The camera has no home position' };
+                    }
                     this.clearPtzMove(id);
                     await onvifRequest(callback => cam.gotoHomePosition({}, callback));
                     return { result: 'Moving to the home position' };
@@ -593,7 +616,10 @@ export class Onvif extends utils.Adapter {
                     return { result: `Saved the preset ${name}` };
                 }
                 case 'presets':
-                    return { result: await this.readPresets(id, cam) };
+                    return {
+                        result: await this.readPresets(id, cam),
+                        home: this.deviceNatives[id]?.ptzHome !== false,
+                    };
                 default:
                     return { error: `Unknown action ${String((message as { action?: unknown }).action)}` };
             }
@@ -1424,6 +1450,14 @@ export class Onvif extends utils.Adapter {
             stopOnLoginError(e);
             this.log.debug(`No presets found for ${cam.hostname}:${cam.port} ${e}`);
         });
+        // whether it has a home position: Reolink, e.g., refuses GotoHomePosition with a bare SOAP fault
+        const ptzNodes =
+            cam.uri?.ptz || cam.uri?.PTZ
+                ? await onvifRequest(callback => cam.getNodes(callback)).catch(e => {
+                      stopOnLoginError(e);
+                      this.log.debug(`No PTZ nodes found for ${cam.hostname}:${cam.port} ${e}`);
+                  })
+                : undefined;
         let snapshotUrl = '';
         let minorStreamUrl = '';
         let majorStreamUrl = '';
@@ -1583,6 +1617,10 @@ export class Onvif extends utils.Adapter {
         }
         if (cam.uri?.ptz || cam.uri?.PTZ) {
             native.ptz = true;
+            const home = ptzHomeSupported(ptzNodes);
+            if (home !== undefined) {
+                native.ptzHome = home;
+            }
         }
         const storedNative = this.storedNative(native);
         this.log.debug(
@@ -1917,25 +1955,28 @@ export class Onvif extends utils.Adapter {
                                 return undefined;
                             }
                             if (response.status >= 400) {
-                                this.log.error(`Error getting snapshot via digest: ${JSON.stringify(response)}`);
-                                this.log.error(Buffer.from(response.data).toString());
+                                this.log.error(
+                                    `Cannot get the snapshot of ${id} (digest auth): HTTP ${response.status} ${responseText(response.data)}`,
+                                );
                                 return undefined;
                             }
                             return response.data as Buffer;
                         })
                         .catch(e => {
-                            this.log.error(`Error getting snapshot via basic: ${JSON.stringify(e)}`);
+                            this.log.error(`Cannot get the snapshot of ${id} (digest auth): ${errorText(e) || e}`);
                             return undefined;
                         });
                 }
                 if (response.status >= 400) {
-                    this.log.error(`Error getting snapshot basic: ${JSON.stringify(response)}`);
+                    this.log.error(
+                        `Cannot get the snapshot of ${id}: HTTP ${response.status} ${responseText(response.data)}`,
+                    );
                     return undefined;
                 }
                 return response.data as Buffer;
             })
             .catch(e => {
-                this.log.error(`Error getting snapshot: ${JSON.stringify(e)}`);
+                this.log.error(`Cannot get the snapshot of ${id}: ${errorText(e) || e}`);
                 return undefined;
             });
         return response;

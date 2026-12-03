@@ -16,8 +16,11 @@ export const COMPONENT = {
     entry: './src/camera.ts',
 } as const;
 
-/** Ms from the answer to the next picture in the box, and in the dialog */
-export const POLLING_INTERVAL = 1000;
+/**
+ * Ms from the answer to the next picture in the box, and in the dialog. A picture of a 4K camera is about 1 MB: the
+ * box asks less often, the dialog is open only for a while
+ */
+export const POLLING_INTERVAL = 3000;
 export const POLLING_INTERVAL_FULL = 300;
 export const MIN_INTERVAL = 100;
 
@@ -74,4 +77,6 @@ export interface PtzPreset {
 export interface PtzAnswer {
     result?: string | PtzPreset[];
     error?: string;
+    /** with the presets: false if the camera has no home position */
+    home?: boolean;
 }

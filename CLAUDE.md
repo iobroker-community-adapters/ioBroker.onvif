@@ -125,6 +125,9 @@ axes that move (some cameras refuse pan/tilt and zoom in one request), stopped b
 at most 10 s). The same move again only renews the timer: the live view sends it every 400 ms while a button is
 held, so a closed page stops the camera within a second. The library puts preset names and tokens into the XML as
 they are: `xmlEscape()`. `remote.gotoPreset` gets the presets as `common.states` (replaced, not merged).
+`native.ptzHome` is false when GetNodes says no node has a home position (Reolink refuses GotoHomePosition with a bare
+SOAP fault): `home` is refused then, and the answer to `presets` carries `home: false`, from which the live view and
+the web component hide their home button.
 
 ### Web component
 

@@ -75,6 +75,11 @@ export class PtzControls {
 
     #active: HTMLButtonElement | null = null;
 
+    readonly #home: HTMLButtonElement;
+
+    /** The camera has a home position: until the adapter says otherwise */
+    #hasHome = true;
+
     constructor(parent: Node, options: PtzOptions) {
         this.#options = options;
         const word = options.word;
@@ -85,16 +90,18 @@ export class PtzControls {
         }
 
         const pad = create('div', 'pad', this.element);
+        let home: HTMLButtonElement | undefined;
         for (const cell of ['', 'up', '', 'left', 'home', 'right', '', 'down', ''] as const) {
             if (!cell) {
                 create('span', '', pad);
             } else if (cell === 'home') {
-                const home = createButton(pad, cell, word('home'));
-                home.addEventListener('click', () => void this.#command({ action: 'home' }));
+                home = createButton(pad, cell, word('home'));
+                home.addEventListener('click', () => this.#goHome());
             } else {
                 this.#moveButton(pad, cell, word(cell));
             }
         }
+        this.#home = home!;
 
         const zoom = create('div', 'zoom', this.element);
         this.#moveButton(zoom, 'zoomIn', word('zoomIn'));
@@ -150,6 +157,16 @@ export class PtzControls {
     }
 
     /**
+     * Whether the camera has a home position: without one the button keeps its place in the pad, invisible
+     *
+     * @param hasHome false if the adapter says it has none
+     */
+    setHome(hasHome: boolean): void {
+        this.#hasHome = hasHome;
+        this.#home.style.visibility = hasHome ? '' : 'hidden';
+    }
+
+    /**
      * Stops a running move
      *
      * @param send tell the camera; not when the next move follows at once
@@ -186,9 +203,9 @@ export class PtzControls {
             }
             return true;
         }
-        if (down && event.key === 'Home') {
+        if (down && event.key === 'Home' && this.#hasHome) {
             event.preventDefault();
-            void this.#command({ action: 'home' });
+            this.#goHome();
             return true;
         }
         return false;
@@ -243,6 +260,12 @@ export class PtzControls {
         this.#active = button;
         button?.classList.add('active');
         this.element.classList.add('moving');
+    }
+
+    #goHome(): void {
+        if (this.#hasHome) {
+            void this.#command({ action: 'home' });
+        }
     }
 
     async #command(command: PtzCommand): Promise<void> {

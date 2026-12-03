@@ -190,6 +190,9 @@ class OnvifCamera extends IobWebComponent<OnvifCameraSettings> {
 
     #presetsOf = '';
 
+    /** The camera has a home position: false when the adapter says so with the presets */
+    #hasHome = true;
+
     /** The content of the open dialog, and its PTZ controls */
     #dialog: HTMLElement | null = null;
 
@@ -411,6 +414,7 @@ class OnvifCamera extends IobWebComponent<OnvifCameraSettings> {
                 }),
         });
         controls.setPresets(this.#presets);
+        controls.setHome(this.#hasHome);
         return controls;
     }
 
@@ -438,8 +442,11 @@ class OnvifCamera extends IobWebComponent<OnvifCameraSettings> {
         }
         this.#presetsOf = key;
         this.#presets = [];
-        this.#ptz?.setPresets([]);
-        this.#dialogPtz?.setPresets([]);
+        this.#hasHome = true;
+        for (const controls of [this.#ptz, this.#dialogPtz]) {
+            controls?.setPresets([]);
+            controls?.setHome(true);
+        }
         if (!camera || !socket) {
             return;
         }
@@ -447,8 +454,11 @@ class OnvifCamera extends IobWebComponent<OnvifCameraSettings> {
             answer => {
                 if (this.#presetsOf === key && Array.isArray(answer?.result)) {
                     this.#presets = answer.result;
-                    this.#ptz?.setPresets(this.#presets);
-                    this.#dialogPtz?.setPresets(this.#presets);
+                    this.#hasHome = answer.home !== false;
+                    for (const controls of [this.#ptz, this.#dialogPtz]) {
+                        controls?.setPresets(this.#presets);
+                        controls?.setHome(this.#hasHome);
+                    }
                 }
             },
             // no list: the arrows work without it
