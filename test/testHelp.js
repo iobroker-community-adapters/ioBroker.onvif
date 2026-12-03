@@ -8,7 +8,8 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 
 // Load the adapter like testSnapshot.js, stubbing the ioBroker runtime and the camera libraries.
-const source = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+// the compiled adapter: run `npm run build` first
+const source = fs.readFileSync(path.join(__dirname, '..', 'build', 'main.js'), 'utf8');
 
 /** The answer of the message "help" */
 function askHelp() {
@@ -29,19 +30,22 @@ function askHelp() {
     json2iob: class {},
     onvif: {},
     xml2js: {},
-    'node:util': require('node:util'),
+    './lib/utils': require('../build/lib/utils'),
+    './lib/deviceManagement': { OnvifDeviceManagement: class {} },
     'node:http': require('node:http'),
   };
+  const fakeModule = { exports: {} };
   /** @type {any} */
   const context = {
-    module: { exports: {} },
+    module: fakeModule,
+    exports: fakeModule.exports,
     Buffer,
     require: (name) => {
       assert.ok(Object.hasOwn(modules, name), `Unexpected dependency: ${name}`);
       return modules[name];
     },
   };
-  vm.runInNewContext(source, context, { filename: 'main.js' });
+  vm.runInNewContext(source, context, { filename: 'build/main.js' });
   const adapter = context.module.exports();
   return adapter.onMessage({ command: 'help', from: 'system.adapter.test.0', callback: { id: 1 } }).then(() => {
     assert.equal(answers.length, 1);
@@ -73,10 +77,10 @@ describe('help', () => {
       assert.equal(typeof write, 'boolean', command);
       assert.ok(help.includes(command), command);
     }
-    // only discover and manualSearch create devices
+    // discover and manualSearch create devices, ptz moves a camera
     // the answer comes from the context of the vm: copy it into an array of this one
     const writing = [...commands.filter((c) => c.write).map((c) => c.command)];
-    assert.deepEqual(writing.sort(), ['discover', 'manualSearch']);
+    assert.deepEqual(writing.sort(), ['discover', 'manualSearch', 'ptz']);
     assert.ok(help.includes('sendTo onvif.0'));
     assert.ok(help.includes('How to talk to the user:'));
   });

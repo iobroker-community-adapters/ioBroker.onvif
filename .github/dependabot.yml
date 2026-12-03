@@ -17,6 +17,26 @@ updates:
       - dependency-name: '@types/node'
         update-types:
           - 'version-update:semver-major'
+      # TypeScript 7 has no JavaScript API any more, which typescript-eslint (@iobroker/eslint-config) needs
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
+    cooldown:
+      default-days: 7
+
+  # The web component (admin/webcomponents/onvif-camera.*) is built from its own package.json
+  - package-ecosystem: 'npm'
+    directory: '/src-webcomponents'
+    schedule:
+      interval: 'cron'
+      timezone: 'Europe/Berlin'
+      cronjob: '53 2 12 * *'
+    open-pull-requests-limit: 15
+    versioning-strategy: 'increase'
+    ignore:
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
     cooldown:
       default-days: 7
 
