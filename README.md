@@ -348,6 +348,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) Added the setting "Server bind address" for the snapshot server (default `0.0.0.0`)
 - (GermanBluefox) The port of the snapshot server is reported to the used resources of js-controller 8
 - (GermanBluefox) Added a web extension: the snapshots can be served by the web adapter, with its HTTPS and login
+- (GermanBluefox) New layout of the settings: tabs "Discovery", "Snapshots" and "Cameras"; "high resolution" applies to all snapshots and is always shown
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

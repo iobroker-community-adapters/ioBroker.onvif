@@ -180,7 +180,31 @@ describe('Translations', () => {
   it('has a translation for every text of the device manager', () => {
     const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'deviceManagement.ts'), 'utf8');
     const en = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'admin', 'i18n', 'en.json'), 'utf8'));
-    const used = [...source.matchAll(/\bt\(\s*'([^']+)'/g)].map((m) => m[1]);
+    // t('...') and the read-only fields of the details, text('...')
+    const used = [...source.matchAll(/\b(?:t|text)\(\s*'([^']+)'/g)].map((m) => m[1]);
+    assert.ok(used.length > 20);
+    assert.ok(used.includes('Firmware'));
+    for (const key of used) {
+      assert.ok(en[key], key);
+    }
+  });
+
+  it('has a translation for every text of the settings', () => {
+    const config = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'admin', 'jsonConfig.json'), 'utf8'));
+    const en = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'admin', 'i18n', 'en.json'), 'utf8'));
+    const used = [];
+    const collect = (items) => {
+      for (const item of Object.values(items)) {
+        for (const attr of ['label', 'text', 'help', 'title']) {
+          if (typeof item[attr] === 'string') used.push(item[attr]);
+        }
+        for (const attr of ['error', 'result']) {
+          if (item[attr]) used.push(...Object.values(item[attr]));
+        }
+        if (item.items) collect(item.items);
+      }
+    };
+    collect(config.items);
     assert.ok(used.length > 20);
     for (const key of used) {
       assert.ok(en[key], key);

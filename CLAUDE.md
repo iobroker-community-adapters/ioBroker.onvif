@@ -46,7 +46,7 @@ typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
 | `src/lib/types.ts` | `DeviceNative` (native of a camera device), `Login`, `OnvifCam` (Cam + watchdog fields), events, messages |
 | `src/lib/utils.ts` | `maskPassword`, IP range helpers (`generateRange`, `toLong`, `fromLong`) |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
-| `admin/jsonConfig.json` | the settings, tabs "Main settings" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text) |
+| `admin/jsonConfig.json` | the settings, tabs "Discovery", "Snapshots" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text); `test/testDeviceManagement.js` checks that every text has a translation |
 | `src/lib/web.ts` | web extension (`common.webExtension`), runs in the process of **web**: `/<onvif instance>/<device id>` → `getSnapshotDataUrl` |
 | `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin |
 
