@@ -191,7 +191,19 @@
           "sm": 12,
           "md": 6,
           "lg": 4,
-          "label": "Start Ip",
+          "label": {
+            "en": "Start IP",
+            "de": "Start-IP",
+            "ru": "Начальный IP",
+            "pt": "IP inicial",
+            "nl": "Start-IP",
+            "fr": "IP de début",
+            "it": "IP iniziale",
+            "es": "IP inicial",
+            "pl": "Początkowy IP",
+            "uk": "Початковий IP",
+            "zh-cn": "起始 IP"
+          },
           "default": "192.168.178.1",
           "xs": 12,
           "xl": 4
@@ -201,7 +213,19 @@
           "sm": 12,
           "md": 6,
           "lg": 4,
-          "label": "End Ip",
+          "label": {
+            "en": "End IP",
+            "de": "End-IP",
+            "ru": "Конечный IP",
+            "pt": "IP final",
+            "nl": "Eind-IP",
+            "fr": "IP de fin",
+            "it": "IP finale",
+            "es": "IP final",
+            "pl": "Końcowy IP",
+            "uk": "Кінцевий IP",
+            "zh-cn": "结束 IP"
+          },
           "default": "192.168.178.255",
           "xs": 12,
           "xl": 4
@@ -211,7 +235,19 @@
           "sm": 12,
           "md": 6,
           "lg": 4,
-          "label": "Port",
+          "label": {
+            "en": "Ports",
+            "de": "Ports",
+            "ru": "Порты",
+            "pt": "Portas",
+            "nl": "Poorten",
+            "fr": "Ports",
+            "it": "Porte",
+            "es": "Puertos",
+            "pl": "Porty",
+            "uk": "Порти",
+            "zh-cn": "端口"
+          },
           "default": "80, 7575, 8000, 8080, 8081, 8899",
           "xs": 12,
           "xl": 4
@@ -332,7 +368,19 @@
         "serverPort": {
           "newLine": true,
           "type": "text",
-          "label": "Server Port",
+          "label": {
+            "en": "Server port",
+            "de": "Server-Port",
+            "ru": "Порт сервера",
+            "pt": "Porta do servidor",
+            "nl": "Serverpoort",
+            "fr": "Port du serveur",
+            "it": "Porta del server",
+            "es": "Puerto del servidor",
+            "pl": "Port serwera",
+            "uk": "Порт сервера",
+            "zh-cn": "服务器端口"
+          },
           "default": "8095",
           "xs": 12,
           "sm": 12,

@@ -93,32 +93,6 @@
         "pl": "Zezwalaj na nienumeryczne ustawienia PTZ",
         "uk": "Дозволити не число PTZ пресети",
         "zh-cn": "允许非数字 PTZ 预设"
-      },
-      "1.1.2": {
-        "en": "Catch callback error",
-        "de": "Catch Callback Fehler",
-        "ru": "Ошибка обратного звонка",
-        "pt": "Pegar erro de callback",
-        "nl": "Catch callback fout",
-        "fr": "Erreur de callback",
-        "it": "Cattura errore di callback",
-        "es": "Error de llamada de captura",
-        "pl": "Cat callback error",
-        "uk": "Помилка зворотного зв'язку Catch",
-        "zh-cn": "零星"
-      },
-      "1.1.1": {
-        "en": "Standard iobroker release environment has been added.\nSome dependencies have been updated.",
-        "de": "Es wurde die Standard ioBroker Release Umgebung hinzugefügt.\nEinige Abhängigkeiten wurden aktualisiert.",
-        "ru": "Добавлена стандартная среда релиза iobroker.\nНекоторые зависимости были обновлены.",
-        "pt": "O ambiente padrão de liberação do iobroker foi adicionado.\nAlgumas dependências foram atualizadas.",
-        "nl": "Standaard iobroker vrijlating is toegevoegd.\nSommige afhankelijkheden zijn geüpdateerd.",
-        "fr": "L'environnement de libération standard d'iobroker a été ajouté.\nCertaines dépendances ont été mises à jour.",
-        "it": "L'ambiente standard di rilascio dello iobroker è stato aggiunto.\nAlcune dipendenze sono state aggiornate.",
-        "es": "Se ha añadido un entorno de liberación estándar de iobroker.\nSe han actualizado algunas dependencias.",
-        "pl": "Dodano do użytku podstawowe iobrokerowe środowisko.\nNiektóre zależności zostały zaktualizowane.",
-        "uk": "Додано стандартне середовище вивільнення йоброкера.\nДеякі залежності були оновлено.",
-        "zh-cn": "标准简化者释放环境已经增加。.\n已经更新了一些依赖情况。."
       }
     },
     "titleLang": {
