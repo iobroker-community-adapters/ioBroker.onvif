@@ -35,6 +35,27 @@ Es können Kameras manuell gesucht werden, falls Discovery nicht funktioniert. D
 
 Kameras, deren IP in der Einstellung "Kameras mit diesen IPs ignorieren" (kommagetrennt) eingetragen ist, werden vom Adapter nicht angesprochen. Das gilt für die Discovery, die manuelle Suche und bereits unter Objekte angelegte Kameras.
 
+### Zugangsdaten und Passwörter
+
+Statt Benutzer und Passwort einzutippen, kann man in den Einstellungen Zugangsdaten aus dem zentralen Speicher von
+Admin auswählen (Einstellungen → Zugangsdaten, ab Admin 7.9.0). Zugangsdaten mit Benutzer und Passwort liefern beides;
+Zugangsdaten mit nur einem Schlüssel liefern das Passwort, der Benutzer kommt aus den Einstellungen. Eine damit
+gefundene Kamera merkt sich nur deren ID, ein geändertes Passwort gilt also für alle diese Kameras: ändern sich
+verwendete Zugangsdaten, startet die Instanz neu.
+
+Alle Passwörter werden verschlüsselt gespeichert: das der Einstellungen (als `pass`) und das jeder Kamera (im native
+ihres Geräts). Die Klartext-Passwörter der Version 1.x werden beim ersten Start verschlüsselt, die Instanz startet dabei
+einmal neu. Die Stream-URLs im native einer Kamera enthalten kein Passwort mehr; der Adapter setzt es ein, wenn ffmpeg
+sie verwendet.
+
+### Geräteverwaltung
+
+Der Tab "Kameras" der Einstellungen (und die Geräteverwaltung von Admin) zeigt alle Kameras: ein aktuelles Bild auf der
+Karte jeder verbundenen Kamera (Kameras ohne Snapshot-URL holen es mit ffmpeg, daher erst auf Klick) und in den Details
+eine Live-Ansicht (ein Bild nach dem anderen) mit den Stream-URLs ohne Passwort, z.B. für go2rtc. Dort kann man auch
+Kameras suchen, eine Kamera über ihre IP-Adresse hinzufügen, Benutzer und Passwort (oder die Zugangsdaten) einer Kamera
+ändern, ihre Infos neu lesen und sie löschen.
+
 ## Datenpunkte
 
 onvif.0.IP_PORT.events Events der Kamera wie z.b. Bewegungserkennung. Manchmal muss ein Event ausgelöst werden damit er angezeigt wird.

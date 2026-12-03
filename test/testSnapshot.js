@@ -38,6 +38,13 @@ function setup(request = async () => ({ status: 200, data: image })) {
       this.setTimeout = setTimeout;
       this.clearTimeout = clearTimeout;
     }
+    // reversible stand-ins for the AES encryption with the system secret
+    encrypt(value) {
+      return `enc:${value}`;
+    }
+    decrypt(value) {
+      return value.replace(/^enc:/, '');
+    }
   }
   const modules = {
     '@iobroker/adapter-core': { Adapter },
@@ -51,6 +58,7 @@ function setup(request = async () => ({ status: 200, data: image })) {
     onvif: {},
     xml2js: {},
     './lib/utils': require('../build/lib/utils'),
+    './lib/deviceManagement': { OnvifDeviceManagement: class {} },
     'node:http': http,
   };
   const fakeModule = { exports: {} };
@@ -197,7 +205,9 @@ describe('Snapshot concurrency and freshness', () => {
     const results = await Promise.all([adapter.getSnapshot('c3'), adapter.getSnapshot('c3')]);
     results.forEach((result) => assert.deepEqual(result, image));
     assert.equal(commands.length, 1);
-    assert.equal(commands[0].url, 'rtsp://camera/main');
+    // the native keeps the URL without the login: it is added for ffmpeg
+    assert.equal(commands[0].url, 'rtsp://test:test@camera/main');
+    assert.equal(adapter.deviceNatives.c3.majorStreamUrl, 'rtsp://camera/main');
   });
 
   it('uses the minor stream when no snapshot URL exists', async () => {
@@ -246,6 +256,20 @@ describe('Snapshot concurrency and freshness', () => {
     await adapter.onMessage({ command: 'getSnapshot', message: { id: 'c3', base64: true }, from: 'x', callback: {} });
     assert.equal(answers[1].img.base64, image.toString('base64'));
     assert.equal(answers[1].img.rawImage, undefined);
+  });
+
+  it('answers getSnapshotDataUrl always: a data URL, or an empty string', async () => {
+    const { adapter } = setup();
+    const answers = [];
+    adapter.sendTo = (_from, _command, message) => answers.push(message);
+    await adapter.onMessage({ command: 'getSnapshotDataUrl', message: { id: 'c3' }, from: 'x', callback: {} });
+    assert.equal(answers[0], `data:image/jpeg;base64,${image.toString('base64')}`);
+    await adapter.onMessage({ command: 'getSnapshotDataUrl', message: { id: 'unknown' }, from: 'x', callback: {} });
+    assert.equal(answers[1], '');
+    adapter.deviceNatives.c3 = { minorStreamUrl: 'rtsp://camera/sub' };
+    fakeFfmpeg(adapter, (command) => command.emit('error', new Error('camera offline')));
+    await adapter.onMessage({ command: 'getSnapshotDataUrl', message: { id: 'c3' }, from: 'x', callback: {} });
+    assert.equal(answers[2], '');
   });
 
   it('refreshes the infos for remote.Refresh and remote.refresh', async () => {
@@ -303,5 +327,79 @@ describe('Snapshot concurrency and freshness', () => {
     } finally {
       await new Promise((resolve) => adapter.server.close(resolve));
     }
+  });
+});
+
+describe('Passwords', () => {
+  it('moves the plain text password of the settings into the encrypted pass once', async () => {
+    const { adapter } = setup();
+    const updates = [];
+    adapter.updateConfig = async (config) => updates.push(config);
+    assert.equal(await adapter.migrateSettingsPassword(), false);
+    adapter.config.password = 'secret';
+    adapter.config.pass = '';
+    assert.equal(await adapter.migrateSettingsPassword(), true);
+    // the objects come from the context of the vm: copy them into this one
+    assert.deepEqual({ ...updates[0] }, { pass: 'secret', password: '' });
+    // a password entered in the new settings before the first start wins
+    adapter.config.pass = 'newer';
+    assert.equal(await adapter.migrateSettingsPassword(), true);
+    assert.deepEqual({ ...updates[1] }, { password: '' });
+  });
+
+  it('encrypts the password of a 1.x camera and removes it from its stream URLs', async () => {
+    const { adapter } = setup();
+    const written = [];
+    adapter.extendObject = async (id, obj) => written.push([id, obj]);
+    const native = await adapter.readDeviceNative({
+      _id: 'onvif.0.cam_80',
+      native: {
+        id: 'cam_80',
+        user: 'admin',
+        password: 'p@ss',
+        majorStreamUrl: 'rtsp://admin:p@ss@10.0.0.2:554/main',
+        minorStreamUrl: 'rtsp://admin:p@ss@10.0.0.2:554/sub',
+      },
+    });
+    assert.equal(native.password, 'p@ss');
+    assert.equal(native.majorStreamUrl, 'rtsp://10.0.0.2:554/main');
+    assert.equal(native.minorStreamUrl, 'rtsp://10.0.0.2:554/sub');
+    assert.equal(native.encrypted, undefined);
+    assert.equal(written.length, 1);
+    assert.equal(written[0][0], 'cam_80');
+    const stored = written[0][1].native;
+    assert.equal(stored.password, 'enc:p@ss');
+    assert.equal(stored.encrypted, true);
+    assert.equal(stored.majorStreamUrl, 'rtsp://10.0.0.2:554/main');
+  });
+
+  it('decrypts the password of a camera that is already migrated, without writing', async () => {
+    const { adapter } = setup();
+    let writes = 0;
+    adapter.extendObject = async () => writes++;
+    const native = await adapter.readDeviceNative({
+      _id: 'onvif.0.cam_80',
+      native: { id: 'cam_80', user: 'admin', password: 'enc:secret', encrypted: true, majorStreamUrl: 'rtsp://h/main' },
+    });
+    assert.equal(native.password, 'secret');
+    assert.equal(native.majorStreamUrl, 'rtsp://h/main');
+    assert.equal(writes, 0);
+  });
+
+  it('stores no password for a camera that uses a credential', () => {
+    const { adapter } = setup();
+    const stored = adapter.storedNative({ id: 'c', user: 'u', password: 'p', credentialId: 'system.credentials.cam' });
+    assert.equal(stored.password, '');
+    assert.equal(stored.credentialId, 'system.credentials.cam');
+    assert.equal(stored.encrypted, true);
+    assert.equal(adapter.storedNative({ id: 'c', user: 'u', password: 'p' }).password, 'enc:p');
+  });
+
+  it('adds the login to a stream URL only once', () => {
+    const { adapter } = setup();
+    const native = { user: 'u', password: 'p' };
+    assert.equal(adapter.streamUrlWithLogin('rtsp://h/x', native), 'rtsp://u:p@h/x');
+    assert.equal(adapter.streamUrlWithLogin('rtsp://a:b@h/x', native), 'rtsp://a:b@h/x');
+    assert.equal(adapter.streamUrlWithLogin('rtsp://h/x', {}), 'rtsp://h/x');
   });
 });

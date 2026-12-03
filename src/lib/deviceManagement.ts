@@ -1,0 +1,373 @@
+import {
+    type ActionContext,
+    type ConfigItemAny,
+    type DeviceDetails,
+    type DeviceInfo,
+    type DeviceLoadContext,
+    DeviceManagement,
+    type InstanceDetails,
+    type JsonFormSchema,
+} from '@iobroker/dm-utils';
+
+import type { Onvif } from '../main';
+import { t } from './i18n';
+import type { DeviceNative, Login } from './types';
+
+/** what the forms "Add camera" and "Login" return */
+interface LoginForm {
+    ip?: string;
+    port?: number | string;
+    user?: string;
+    password?: string;
+    credentialId?: string;
+}
+
+/**
+ * The cameras in the device manager of admin, also shown as a tab of the instance settings: a picture of every
+ * connected camera on its card, a live view (snapshots one after the other) in its details, and the actions
+ * discover, add, change the login, read the infos again and delete.
+ */
+export class OnvifDeviceManagement extends DeviceManagement<Onvif> {
+    protected override async getInstanceInfo(): Promise<InstanceDetails> {
+        const info = await super.getInstanceInfo();
+        return {
+            ...info,
+            identifierLabel: t('IP and port'),
+            actions: [
+                {
+                    id: 'discover',
+                    icon: 'search',
+                    title: t('Discover'),
+                    description: t(
+                        'Search the cameras in the network and add the new ones with the login of the settings',
+                    ),
+                    handler: async context => {
+                        const progress = await context.openProgress(t('Searching cameras...'), { indeterminate: true });
+                        let text: ioBroker.Translated;
+                        try {
+                            const added = await this.adapter.discoverCameras();
+                            text = added.length ? t('Added cameras: %s', added.join(', ')) : t('No new cameras found');
+                        } catch (e) {
+                            text = t('Discovery failed: %s', String(e));
+                        }
+                        await progress.close();
+                        await context.showMessage(text);
+                        return { refresh: true };
+                    },
+                },
+                {
+                    id: 'add',
+                    icon: 'add',
+                    title: t('Add camera'),
+                    description: t('Add a camera by its IP address'),
+                    handler: async context => ({ refresh: await this.addCamera(context) }),
+                },
+            ],
+        };
+    }
+
+    protected override async loadDevices(context: DeviceLoadContext<string>): Promise<void> {
+        const devices = await this.adapter.getDevicesAsync();
+        context.setTotalDevices(devices.length);
+        for (const device of devices) {
+            context.addDevice(this.toDeviceInfo(device));
+        }
+    }
+
+    protected override async getDeviceDetails(id: string): Promise<DeviceDetails<string> | null> {
+        const obj = await this.adapter.getObjectAsync(id);
+        if (!obj) {
+            return null;
+        }
+        const native = obj.native as DeviceNative;
+        const infos: Record<string, string> = {};
+        for (const key of ['manufacturer', 'model', 'firmwareVersion', 'serialNumber']) {
+            const state = await this.adapter.getStateAsync(`${id}.infos.deviceInformation.${key}`);
+            infos[key] = state?.val != null ? String(state.val) : '';
+        }
+
+        const items: Record<string, ConfigItemAny> = {};
+        if (this.adapter.deviceNatives[id]) {
+            items._live = {
+                type: 'iframe',
+                // a page of the admin folder: it asks the instance for one snapshot after the other via the
+                // socket of admin, so it works behind HTTPS and a reverse proxy without an extra port
+                url: `adapter/${this.adapter.name}/live.html?instance=${this.adapter.namespace}&id=${encodeURIComponent(id)}`,
+                allowFullscreen: true,
+                innerStyle: { height: 400 },
+                xs: 12,
+                sm: 12,
+                md: 12,
+                lg: 12,
+                xl: 12,
+            };
+        } else {
+            items._notConnected = {
+                type: 'staticText',
+                text: t('The camera is not connected. Pictures come only from cameras the adapter is connected to.'),
+                xs: 12,
+                sm: 12,
+                md: 12,
+                lg: 12,
+                xl: 12,
+            };
+        }
+        const text = (label: string, newLine?: boolean, copy?: boolean): ConfigItemAny => ({
+            type: 'text',
+            label: t(label),
+            readOnly: true,
+            copyToClipboard: copy,
+            newLine,
+            xs: 12,
+            sm: copy ? 12 : 6,
+            md: copy ? 12 : 6,
+            lg: copy ? 12 : 6,
+            xl: copy ? 12 : 6,
+        });
+        items.manufacturer = text('Manufacturer', true);
+        items.model = text('Model');
+        items.firmwareVersion = text('Firmware');
+        items.serialNumber = text('Serial number');
+        items.address = text('IP and port');
+        items.login = text('Login');
+        // without user and password, e.g. for go2rtc
+        items.majorStreamUrl = text('Main stream', true, true);
+        items.minorStreamUrl = text('Sub stream', true, true);
+        items.snapshotUrl = text('Snapshot URL', true, true);
+
+        return {
+            id,
+            schema: { type: 'panel', items },
+            data: {
+                ...infos,
+                address: `${native.ip}:${native.port}`,
+                login: native.credentialId || native.user || '',
+                majorStreamUrl: native.majorStreamUrl || '',
+                minorStreamUrl: native.minorStreamUrl || '',
+                snapshotUrl: native.snapshotUrl || '',
+            },
+        };
+    }
+
+    /**
+     * The card of a camera.
+     *
+     * @param device the device object
+     */
+    private toDeviceInfo(device: ioBroker.Object): DeviceInfo<string> {
+        const fullId = device._id;
+        const id = fullId.substring(this.adapter.namespace.length + 1);
+        const native = device.native as DeviceNative;
+        const connected = this.adapter.deviceNatives[id];
+        const name = device.common.name;
+        const nameText = typeof name === 'string' ? name : name?.en || id;
+
+        const info: DeviceInfo<string> = {
+            id,
+            identifier: `${native.ip}:${native.port}`,
+            name,
+            manufacturer: { stateId: `${fullId}.infos.deviceInformation.manufacturer` },
+            model: { stateId: `${fullId}.infos.deviceInformation.model` },
+            connectionType: 'lan',
+            status: {
+                connection: {
+                    stateId: `${fullId}.connection`,
+                    mapping: { true: 'connected', false: 'disconnected' },
+                },
+            },
+            hasDetails: true,
+            actions: [
+                {
+                    id: 'login',
+                    icon: 'edit',
+                    description: t('Change user and password'),
+                    handler: async (deviceId, context) => {
+                        const changed = await this.changeLogin(deviceId, native, context);
+                        return changed ? this.update(deviceId) : { refresh: 'none' };
+                    },
+                },
+                {
+                    id: 'refresh',
+                    icon: 'refresh',
+                    description: t('Read the infos of the camera again'),
+                    handler: async (deviceId, context) => {
+                        if (!(await this.adapter.refreshCamera(deviceId))) {
+                            await context.showMessage(t('The camera is not connected'));
+                            return { refresh: 'none' };
+                        }
+                        return this.update(deviceId);
+                    },
+                },
+                {
+                    id: 'delete',
+                    icon: 'delete',
+                    description: t('Delete the camera'),
+                    confirmation: t(
+                        'Delete the camera %s with all its states? The next discovery adds it again if it answers and the login of the settings fits: to avoid that, add its IP to the ignored IPs.',
+                        nameText,
+                    ),
+                    handler: async deviceId => {
+                        await this.adapter.removeCamera(deviceId);
+                        return { delete: deviceId };
+                    },
+                },
+            ],
+        };
+        if (connected) {
+            // ffmpeg needs seconds and CPU for a picture: only on request
+            const ffmpeg = !connected.snapshotUrl || this.adapter.config.useHighRes;
+            info.customInfo = {
+                id,
+                schema: {
+                    type: 'panel',
+                    items: {
+                        _snapshot: {
+                            type: 'imageSendTo',
+                            command: 'getSnapshotDataUrl',
+                            data: { id },
+                            sendFirstByClick: ffmpeg ? t('Show picture') : undefined,
+                            xs: 12,
+                            sm: 12,
+                            md: 12,
+                            lg: 12,
+                            xl: 12,
+                        },
+                    },
+                },
+            };
+        }
+        return info;
+    }
+
+    /**
+     * The answer of an action that changed a camera: its card anew.
+     *
+     * @param id device id
+     */
+    private async update(id: string): Promise<{ update: DeviceInfo<string> } | { refresh: 'devices' }> {
+        const obj = await this.adapter.getObjectAsync(id);
+        return obj ? { update: this.toDeviceInfo(obj) } : { refresh: 'devices' };
+    }
+
+    /**
+     * The form for user and password, or a credential.
+     *
+     * @param withAddress with IP and port (add a camera)
+     */
+    private loginSchema(withAddress: boolean): JsonFormSchema {
+        const items: Record<string, ConfigItemAny> = {};
+        if (withAddress) {
+            items.ip = { type: 'text', label: t('IP address'), xs: 12, sm: 8, md: 8, lg: 8, xl: 8 };
+            items.port = { type: 'number', label: t('Port'), min: 1, max: 65535, xs: 12, sm: 4, md: 4, lg: 4, xl: 4 };
+        }
+        items.credentialId = {
+            type: 'credential',
+            credentialType: 'custom',
+            label: t('Credentials'),
+            help: t('credentials_help'),
+            newLine: true,
+            xs: 12,
+            sm: 12,
+            md: 12,
+            lg: 12,
+            xl: 12,
+        };
+        items.user = {
+            type: 'text',
+            label: t('Camera username'),
+            newLine: true,
+            xs: 12,
+            sm: 6,
+            md: 6,
+            lg: 6,
+            xl: 6,
+        };
+        items.password = {
+            type: 'password',
+            label: t('Camera password'),
+            help: withAddress ? t('Empty: the password of the settings') : t('Empty: unchanged'),
+            visible: true,
+            hidden: '!!data.credentialId',
+            xs: 12,
+            sm: 6,
+            md: 6,
+            lg: 6,
+            xl: 6,
+        };
+        return { type: 'panel', items };
+    }
+
+    /**
+     * The action "Add camera": asks for the address and the login, then logs in and creates the device.
+     *
+     * @param context the context of the action
+     * @returns whether the devices must be loaded again
+     */
+    private async addCamera(context: ActionContext): Promise<boolean> {
+        const config = this.adapter.config;
+        const form = (await context.showForm(this.loginSchema(true), {
+            data: { ip: '', port: 80, user: config.user, password: '', credentialId: config.credentialId || '' },
+            title: t('Add camera'),
+        })) as LoginForm | undefined;
+        if (!form) {
+            return false;
+        }
+        const ip = (form.ip || '').trim();
+        if (!ip) {
+            await context.showMessage(t('Enter the IP address of the camera'));
+            return false;
+        }
+        const login: Login = {
+            user: form.user || '',
+            password: form.credentialId ? '' : form.password || config.pass,
+            credentialId: form.credentialId || undefined,
+        };
+        const progress = await context.openProgress(t('Connecting to the camera...'), { indeterminate: true });
+        let text: ioBroker.Translated;
+        let added = false;
+        try {
+            const native = await this.adapter.addCamera(ip, form.port || 80, login);
+            text = t('Added the camera %s', native.name);
+            added = true;
+        } catch (e) {
+            text = t('Cannot connect to the camera: %s', (e as Error)?.message || String(e));
+        }
+        await progress.close();
+        await context.showMessage(text);
+        return added;
+    }
+
+    /**
+     * The action "Login": asks for user and password (or a credential) and connects the camera again with them.
+     *
+     * @param id device id
+     * @param native the native of the device object (password encrypted)
+     * @param context the context of the action
+     * @returns whether the login was changed
+     */
+    private async changeLogin(id: string, native: DeviceNative, context: ActionContext): Promise<boolean> {
+        const current = this.adapter.deviceNatives[id] || native;
+        const form = (await context.showForm(this.loginSchema(false), {
+            // the password is not sent to the browser: empty keeps it
+            data: { user: current.user || '', password: '', credentialId: current.credentialId || '' },
+            title: t('Login of %s', current.name || id),
+        })) as LoginForm | undefined;
+        if (!form) {
+            return false;
+        }
+        const progress = await context.openProgress(t('Connecting to the camera...'), { indeterminate: true });
+        try {
+            await this.adapter.changeLogin(id, {
+                user: form.user || '',
+                password: form.password || '',
+                credentialId: form.credentialId || undefined,
+            });
+        } catch (e) {
+            await progress.close();
+            await context.showMessage(t('Cannot change the login: %s', (e as Error)?.message || String(e)));
+            return false;
+        }
+        await progress.close();
+        return true;
+    }
+}

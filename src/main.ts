@@ -13,6 +13,7 @@ import { createServer, type Server } from 'node:http';
 import type { RemoteInfo } from 'node:dgram';
 import type Ffmpeg from 'fluent-ffmpeg';
 
+import { OnvifDeviceManagement } from './lib/deviceManagement';
 import type {
     CamProfileData,
     CameraDevice,
@@ -21,6 +22,7 @@ import type {
     GetSnapshotMessage,
     InitDeviceError,
     InitDeviceOptions,
+    Login,
     ManualSearchMessage,
     MediaUri,
     OnvifCam,
@@ -39,6 +41,7 @@ const COMMANDS = [
     { command: 'help', write: false },
     { command: 'snapshot', write: false },
     { command: 'getSnapshot', write: false },
+    { command: 'getSnapshotDataUrl', write: false },
     // log in to the found cameras and create their devices
     { command: 'discover', write: true },
     { command: 'manualSearch', write: true },
@@ -61,9 +64,10 @@ Commands (sendTo onvif.0):
   set (up to 15 s). No answer at all for an unknown id, a camera that is not connected or when it gives no picture.
 - getSnapshot {id, base64?: boolean}: the same as {img: {rawImage: <Buffer as above>}}; with base64: true as
   {img: {base64: "<the JPEG as base64>"}} instead (smaller and easier to use, e.g. as data:image/jpeg;base64,...).
+- getSnapshotDataUrl {id}: the picture as "data:image/jpeg;base64,...", or "" if there is none; always answers.
 - help: this text and the list of commands with their write flag.
-- discover {user, password}, manualSearch {startIp, endIp, port, user, password}: for the settings, not for
-  agents (they log in to the cameras they find and create their devices).
+- discover {user, password, credentialId?}, manualSearch {startIp, endIp, port, user, password, credentialId?}:
+  for the settings, not for agents (they log in to the cameras they find and create their devices).
 
 States (onvif.0.<id>.*):
 - events.<topic>: the events of the camera as it sends them, e.g. events.RuleEngine/CellMotionDetector/Motion
@@ -134,8 +138,9 @@ function onvifRequest<T = unknown>(call: (callback: (err: unknown, data?: T) => 
     });
 }
 
-class Onvif extends utils.Adapter {
-    private deviceNatives: Record<string, DeviceNative> = {};
+export class Onvif extends utils.Adapter {
+    /** the cameras connected since the start, by device id: user and password usable (decrypted) */
+    public deviceNatives: Record<string, DeviceNative> = {};
     private readonly snapshotRequests = new WeakMap<DeviceNative, SnapshotRequest>();
     /** the connected cameras by hostname (and by IP after a reconnect) */
     private devices: Record<string, OnvifCam> = {};
@@ -150,6 +155,10 @@ class Onvif extends utils.Adapter {
     private server: Server | undefined;
     /** fluent-ffmpeg, loaded on the first snapshot that needs it */
     private ffmpeg: typeof Ffmpeg | undefined;
+    /** the credentials in use: a change of one restarts the instance */
+    private readonly watchedCredentials = new Set<string>();
+    /** the cameras in the device manager of admin (also a tab of the settings) */
+    private readonly deviceManagement: OnvifDeviceManagement;
 
     public constructor(options: Partial<utils.AdapterOptions> = {}) {
         super({
@@ -161,12 +170,26 @@ class Onvif extends utils.Adapter {
         this.on('unload', this.onUnload.bind(this));
         this.on('message', this.onMessage.bind(this));
         this.json2iob = new Json2iob(this);
+        this.deviceManagement = new OnvifDeviceManagement(this);
     }
 
     /**
      * Is called when databases are connected and adapter received configuration.
      */
     private async onReady(): Promise<void> {
+        if (await this.migrateSettingsPassword()) {
+            // updateConfig restarts the instance
+            return;
+        }
+        if (this.config.credentialId) {
+            const login = await this.resolveLogin({
+                user: this.config.user,
+                password: this.config.pass,
+                credentialId: this.config.credentialId,
+            });
+            this.config.user = login.user || '';
+            this.config.pass = login.password || '';
+        }
         await this.cleanOldVersion();
 
         this.ignoredIps = new Set(
@@ -183,9 +206,9 @@ class Onvif extends utils.Adapter {
 
         const adapterDevices = await this.getDevicesAsync();
         for (const device of adapterDevices) {
-            const native = device.native as DeviceNative;
+            const native = await this.readDeviceNative(device);
             this.log.info(`Found Adapter Device: ${device._id} ${device.common.name as string}`);
-            this.log.debug(`Device: ${JSON.stringify(device)}`);
+            this.log.debug(`Device: ${JSON.stringify({ ...device, native: this.storedNative(native) })}`);
             if (!native.ip) {
                 this.log.error(
                     `Device ${device.common.name as string} has no ip address, please delete device and rediscover the camera`,
@@ -205,6 +228,7 @@ class Onvif extends utils.Adapter {
                 port: native.port,
                 username: native.user,
                 password: native.password,
+                credentialId: native.credentialId,
             })
                 .then(cam => {
                     this.log.info(`Device successful initialized: ${cam.hostname}:${cam.port}`);
@@ -263,6 +287,129 @@ class Onvif extends utils.Adapter {
      */
     private isIgnored(ip: string | undefined): boolean {
         return !!ip && !!this.ignoredIps && this.ignoredIps.has(ip);
+    }
+
+    /**
+     * 1.x kept the password of the settings as plain text in `password`. It is stored encrypted in `pass` now
+     * (encryptedNative): move it there once. A new attribute, because a plain text value of an encrypted one cannot
+     * be told from an encrypted one with every system secret.
+     *
+     * @returns true if the settings were changed: updateConfig restarts the instance
+     */
+    private async migrateSettingsPassword(): Promise<boolean> {
+        const legacy = this.config.password;
+        if (!legacy) {
+            return false;
+        }
+        // a password entered in the new settings before the first start wins
+        this.log.info('Moving the password of the settings into the encrypted storage. The instance restarts.');
+        await this.updateConfig(this.config.pass ? { password: '' } : { pass: legacy, password: '' });
+        return true;
+    }
+
+    /**
+     * User and password of a camera or of the discovery: with a credential its login and password, or its key as
+     * the password and the user as it is. If the credential cannot be read, the user and the password as they are.
+     *
+     * @param login user, password and optional credential ID
+     */
+    public async resolveLogin(login: Login): Promise<Login> {
+        const id = login.credentialId;
+        if (!id) {
+            return login;
+        }
+        try {
+            this.watchCredentials(id);
+            const credentials = await utils.Credentials.getCredentials(this, id);
+            const values = credentials.values;
+            if (utils.Credentials.getCredentialForm(values) === 'key') {
+                return { ...login, password: String(values.key ?? '') };
+            }
+            return { ...login, user: String(values.login ?? ''), password: String(values.password ?? '') };
+        } catch (e) {
+            this.log.error(`Cannot use the credentials "${id}": ${(e as Error).message}`);
+            return login;
+        }
+    }
+
+    /**
+     * Restart the instance when a credential in use changes, so every camera logs in with the new values.
+     *
+     * @param id credential ID
+     */
+    private watchCredentials(id: string): void {
+        if (this.watchedCredentials.has(id)) {
+            return;
+        }
+        this.watchedCredentials.add(id);
+        utils.Credentials.subscribeCredentials(this, id, () => {
+            this.log.info(`Credentials "${id}" were changed. Restarting...`);
+            this.restart();
+        }).catch((e: Error) => this.log.warn(`Cannot watch the credentials "${id}": ${e.message}`));
+    }
+
+    /**
+     * The native of a camera device as the runtime uses it: the password decrypted, or user and password read from
+     * the credential. 1.x stored the password as plain text and in the stream URLs: that is encrypted and removed
+     * here, once.
+     *
+     * @param device the device object
+     */
+    public async readDeviceNative(device: ioBroker.Object): Promise<DeviceNative> {
+        const stored = device.native as DeviceNative;
+        // the id in the native is the one of the object without the namespace
+        const native: DeviceNative = { ...stored, id: stored.id || device._id.substring(this.namespace.length + 1) };
+        delete native.encrypted;
+        if (stored.encrypted) {
+            try {
+                native.password = stored.password ? this.decrypt(stored.password) : '';
+            } catch (e) {
+                this.log.error(`Cannot decrypt the password of the camera ${native.id}: ${(e as Error).message}`);
+                native.password = '';
+            }
+        } else {
+            // 1.x put user and password in front of the host: `rtsp://user:password@`
+            const prefix = `rtsp://${stored.user}:${stored.password}@`;
+            for (const key of ['majorStreamUrl', 'minorStreamUrl'] as const) {
+                const url = native[key];
+                if (url && url.startsWith(prefix)) {
+                    native[key] = `rtsp://${url.substring(prefix.length)}`;
+                }
+            }
+            await this.extendObject(native.id, { native: this.storedNative(native) });
+            this.log.info(`Encrypted the password of the camera ${native.id}`);
+        }
+        const login = await this.resolveLogin(native);
+        native.user = login.user;
+        native.password = login.password;
+        return native;
+    }
+
+    /**
+     * The native as it is written to the object: the password encrypted, or empty if a credential gives it.
+     *
+     * @param native the native the runtime uses
+     */
+    public storedNative(native: DeviceNative): DeviceNative {
+        return {
+            ...native,
+            password: native.password && !native.credentialId ? this.encrypt(native.password) : '',
+            credentialId: native.credentialId || '',
+            encrypted: true,
+        };
+    }
+
+    /**
+     * The stream URL with user and password, as ffmpeg needs it. The natives keep the URL without them.
+     *
+     * @param url RTSP URL of the camera
+     * @param native the native with user and password
+     */
+    private streamUrlWithLogin(url: string, native: DeviceNative): string {
+        if (!native.user || !url.startsWith('rtsp://') || /^rtsp:\/\/[^/]*@/.test(url)) {
+            return url;
+        }
+        return url.replace('rtsp://', `rtsp://${native.user}:${native.password || ''}@`);
     }
 
     /**
@@ -398,6 +545,7 @@ class Onvif extends utils.Adapter {
             port: camNative.port,
             username: camNative.user,
             password: camNative.password,
+            credentialId: camNative.credentialId,
         }).catch((error: InitDeviceError) => {
             this.log.warn(`Reconnect to ${deviceId} failed: ${String(error.err)}`);
             return null;
@@ -671,25 +819,23 @@ class Onvif extends utils.Adapter {
                 }
 
                 this.log.info(
-                    `Try to login to ${rinfo.address}:${port} with ${this.config.user}:${maskPassword(this.config.password)}`,
+                    `Try to login to ${rinfo.address}:${port} with ${this.config.user}:${maskPassword(this.config.pass)}`,
                 );
                 await this.initDevice({
                     ip: rinfo.address,
                     port,
                     username: this.config.user,
-                    password: this.config.password,
+                    password: this.config.pass,
+                    credentialId: this.config.credentialId || undefined,
                 })
                     .then(async newCam => {
                         this.log.info(`Device successful initialized: ${newCam.hostname}:${newCam.port}`);
-                        const native = await this.fetchCameraInfos(newCam, rinfo);
-                        this.deviceNatives[native.id] = native;
+                        const native = await this.addConnectedCamera(newCam, rinfo.address);
                         this.discoveredDevices.push(native.name);
-                        this.devices[newCam.hostname] = newCam;
-                        await this.attachCamEvents({ native: native }, newCam);
                     })
                     .catch((error: InitDeviceError) => {
                         this.log.error(
-                            `Failed to login to ${rinfo.address}:${port} with ${this.config.user}:${maskPassword(this.config.password)}`,
+                            `Failed to login to ${rinfo.address}:${port} with ${this.config.user}:${maskPassword(this.config.pass)}`,
                         );
                         this.log.error(`Error ${String(error.err)}`);
                         this.log.debug(`${error.err.stack}`);
@@ -706,6 +852,20 @@ class Onvif extends utils.Adapter {
         await onvifRequest(callback => Discovery.probe(callback)).catch(err => {
             this.log.error(`Error during discovery: ${err}`);
         });
+    }
+
+    /**
+     * Create (or update) the device of a camera the adapter just logged in to and watch its events.
+     *
+     * @param cam the connected camera
+     * @param address the IP the camera answered from or was searched with
+     */
+    private async addConnectedCamera(cam: OnvifCam, address: string): Promise<DeviceNative> {
+        const native = await this.fetchCameraInfos(cam, { address });
+        this.deviceNatives[native.id] = native;
+        this.devices[cam.hostname] = cam;
+        await this.attachCamEvents({ native }, cam);
+        return native;
     }
 
     private async fetchCameraInfos(cam: OnvifCam, rinfo: { address: string }): Promise<DeviceNative> {
@@ -891,26 +1051,29 @@ class Onvif extends utils.Adapter {
             hostname: cam.hostname,
             user: cam.username,
             password: cam.password,
+            credentialId: cam.credentialId,
         };
 
         if (snapshotUrl) {
             native.snapshotUrl = snapshotUrl;
         }
+        // without user and password: fetchSnapshot adds them for ffmpeg
         if (majorStreamUrl) {
-            native.majorStreamUrl = majorStreamUrl.replace('rtsp://', `rtsp://${cam.username}:${cam.password}@`);
+            native.majorStreamUrl = majorStreamUrl;
         }
         if (minorStreamUrl) {
-            native.minorStreamUrl = minorStreamUrl.replace('rtsp://', `rtsp://${cam.username}:${cam.password}@`);
+            native.minorStreamUrl = minorStreamUrl;
         }
+        const storedNative = this.storedNative(native);
         this.log.debug(
-            `Creating camera ${id} with native ${JSON.stringify(native)} and rinfo ${JSON.stringify(rinfo)}`,
+            `Creating camera ${id} with native ${JSON.stringify(storedNative)} and rinfo ${JSON.stringify(rinfo)}`,
         );
         await this.extendObject(id, {
             type: 'device',
             common: {
                 name: name,
             },
-            native: native,
+            native: storedNative,
         });
         await this.setObjectNotExistsAsync(`${id}.events`, {
             type: 'channel',
@@ -1025,6 +1188,7 @@ class Onvif extends utils.Adapter {
                     resolve(this);
                 },
             );
+            cam.credentialId = device.credentialId;
             cam.on('rawResponse', (data: string) => {
                 // Every successful pull/renew response marks the camera as alive for the watchdog.
                 cam.lastActivity = Date.now();
@@ -1097,10 +1261,10 @@ class Onvif extends utils.Adapter {
             }
             const ffmpeg = this.ffmpeg;
             return new Promise((resolve, reject) => {
-                const url = this.config.useHighRes
+                const streamUrl = this.config.useHighRes
                     ? native.majorStreamUrl
                     : native.minorStreamUrl || native.majorStreamUrl;
-                if (!url) {
+                if (!streamUrl) {
                     this.log.error(
                         `No stream url found for ${id} cannot get snapshot. Delete cam under objects and restart adapter`,
                     );
@@ -1110,7 +1274,7 @@ class Onvif extends utils.Adapter {
 
                 // set below; the handlers that clear it only run after the timer exists
                 let timer: ioBroker.Timeout | undefined = undefined;
-                const command = ffmpeg(url)
+                const command = ffmpeg(this.streamUrlWithLogin(streamUrl, native))
                     .inputOptions(['-rtsp_transport tcp'])
                     .addOptions(['-f', 'image2', '-vframes', '1'])
                     .on('error', (err: Error) => {
@@ -1185,8 +1349,14 @@ class Onvif extends utils.Adapter {
         return response;
     }
 
-    private async manualSearch(options: ManualSearchMessage): Promise<string[] | undefined> {
+    private async manualSearch(message: ManualSearchMessage): Promise<string[] | undefined> {
         try {
+            const login = await this.resolveLogin({
+                user: message.user,
+                password: message.password,
+                credentialId: message.credentialId,
+            });
+            const options = { ...message, user: login.user || '', password: login.password || '' };
             const ipRange = generateRange(options.startIp, options.endIp);
             const devices: string[] = [];
             const portArray = options.port.replace(/\s/g, '').split(',');
@@ -1201,6 +1371,7 @@ class Onvif extends utils.Adapter {
                         port: port,
                         username: options.user,
                         password: options.password,
+                        credentialId: options.credentialId || undefined,
                     })
                         .then(async cam => {
                             this.log.info(
@@ -1208,14 +1379,10 @@ class Onvif extends utils.Adapter {
                             );
                             if (!cam.ip) {
                                 this.log.info('No IP found, using hostname instead');
-                                this.log.debug(JSON.stringify(cam));
+                                this.log.debug(JSON.stringify({ ...cam, password: maskPassword(cam.password) }));
                                 cam.ip = cam.hostname;
                             }
-                            const native = await this.fetchCameraInfos(cam, { address: cam.ip });
-                            this.deviceNatives[native.id] = native;
-                            this.devices[cam.hostname] = cam;
-                            await this.attachCamEvents({ native: native }, cam);
-
+                            const native = await this.addConnectedCamera(cam, cam.ip);
                             return native.name;
                         })
                         .catch((error: InitDeviceError) => {
@@ -1239,6 +1406,122 @@ class Onvif extends utils.Adapter {
             this.log.error(`Error searching for devices: ${e}`);
             return;
         }
+    }
+
+    /**
+     * Search the cameras with WS-Discovery and log in to the new ones (the replies are handled by the listener that
+     * `discovery()` registered at the start).
+     *
+     * @param login user and password (or credential) for the new cameras; without, those of the settings
+     * @returns the names of the added cameras
+     */
+    public async discoverCameras(login?: Login): Promise<string[]> {
+        if (login) {
+            const resolved = await this.resolveLogin(login);
+            this.config.user = resolved.user || '';
+            this.config.pass = resolved.password || '';
+            this.config.credentialId = login.credentialId || '';
+        }
+        this.discoveredDevices = [];
+        this.log.info('Starting discovery');
+        await onvifRequest(callback => Discovery.probe(callback));
+        // the logins of the cameras that answered run in the listener
+        await this.sleep(5000);
+        this.log.info('Discovery finished');
+        this.log.info(
+            `Added ${this.discoveredDevices.length} cameras: ${JSON.stringify(this.discoveredDevices, null, 2)}`,
+        );
+        return this.discoveredDevices;
+    }
+
+    /**
+     * Log in to a camera at a known address and create its device.
+     *
+     * @param ip IP or host name of the camera
+     * @param port ONVIF port
+     * @param login user and password, or a credential
+     */
+    public async addCamera(ip: string, port: number | string, login: Login): Promise<DeviceNative> {
+        const resolved = await this.resolveLogin(login);
+        const cam = await this.initDevice({
+            ip,
+            port,
+            username: resolved.user,
+            password: resolved.password,
+            credentialId: login.credentialId || undefined,
+        }).catch((error: InitDeviceError) => {
+            throw error?.err instanceof Error ? error.err : new Error(String(error?.err ?? error));
+        });
+        this.log.info(`Device successful initialized: ${cam.hostname}:${cam.port}`);
+        return this.addConnectedCamera(cam, ip);
+    }
+
+    /**
+     * Change user and password (or the credential) of a camera and connect it again with them.
+     *
+     * @param id device id
+     * @param login the new user and password: an empty password keeps the current one. Or a credential.
+     */
+    public async changeLogin(id: string, login: Login): Promise<void> {
+        let native = this.deviceNatives[id];
+        if (!native) {
+            const obj = await this.getObjectAsync(id);
+            if (!obj) {
+                throw new Error(`Camera ${id} not found`);
+            }
+            native = await this.readDeviceNative(obj);
+        }
+        const changed: DeviceNative = {
+            ...native,
+            user: login.user || '',
+            password: login.credentialId ? '' : login.password || native.password || '',
+            credentialId: login.credentialId || undefined,
+        };
+        await this.extendObject(id, { native: this.storedNative(changed) });
+        const resolved = await this.resolveLogin(changed);
+        // a new object: the cached snapshot of the old login is not reused
+        this.deviceNatives[id] = { ...changed, user: resolved.user, password: resolved.password };
+        this.log.info(`Changed the login of the camera ${id}`);
+        await this.rebuildCamera(id);
+    }
+
+    /**
+     * Read the infos of a connected camera again (like remote.Refresh).
+     *
+     * @param id device id
+     * @returns false if the camera is not connected
+     */
+    public async refreshCamera(id: string): Promise<boolean> {
+        const native = this.deviceNatives[id];
+        const cam = native && (this.devices[native.ip] || this.devices[native.hostname]);
+        if (!cam) {
+            return false;
+        }
+        this.deviceNatives[id] = await this.fetchCameraInfos(cam, { address: native.ip });
+        return true;
+    }
+
+    /**
+     * Stop watching a camera and delete its device with all states.
+     *
+     * @param id device id
+     */
+    public async removeCamera(id: string): Promise<void> {
+        const native = this.deviceNatives[id];
+        if (native) {
+            for (const key of [native.ip, native.hostname]) {
+                const cam = this.devices[key];
+                if (cam) {
+                    // lets the pull loop of the camera stop itself
+                    cam.removeAllListeners('event');
+                    cam.removeAllListeners('eventsError');
+                    delete this.devices[key];
+                }
+            }
+            delete this.deviceNatives[id];
+        }
+        await this.delObjectAsync(id, { recursive: true });
+        this.log.info(`Deleted the camera ${id}`);
     }
 
     private async cleanOldVersion(): Promise<true | undefined> {
@@ -1314,31 +1597,27 @@ class Onvif extends utils.Adapter {
             }
             if (obj.command === 'discover') {
                 const message = obj.message as DiscoverMessage;
-                this.log.debug(`discover for ${obj.message}`);
-                this.config.user = message.user;
-                this.config.password = message.password;
-                this.discoveredDevices = [];
-                this.log.info('Starting discovery');
-                await onvifRequest(callback => Discovery.probe(callback)).catch(err => {
+                this.log.debug(`discover for ${message.user}`);
+                let added: string[];
+                try {
+                    added = await this.discoverCameras({
+                        user: message.user,
+                        password: message.password,
+                        credentialId: message.credentialId,
+                    });
+                } catch (err) {
                     this.log.error(`Error during discovery: ${err}`);
-                    this.sendTo(obj.from, obj.command, { error: `Discovery failed` }, obj.callback);
+                    if (obj.callback) {
+                        this.sendTo(obj.from, obj.command, { error: `Discovery failed` }, obj.callback);
+                    }
                     return;
-                });
-                await this.sleep(5000);
-                this.log.info('Discovery finished');
-                this.log.info(
-                    `Added ${this.discoveredDevices.length} cameras: ${JSON.stringify(this.discoveredDevices, null, 2)}`,
-                );
+                }
                 if (obj.callback) {
                     this.sendTo(
                         obj.from,
                         obj.command,
                         {
-                            result: `Added ${this.discoveredDevices.length} cameras: ${JSON.stringify(
-                                this.discoveredDevices,
-                                null,
-                                2,
-                            )}. See log for details`,
+                            result: `Added ${added.length} cameras: ${JSON.stringify(added, null, 2)}. See log for details`,
                         },
                         obj.callback,
                     );
@@ -1364,6 +1643,24 @@ class Onvif extends utils.Adapter {
                 const snapshot = await this.getSnapshot(obj.message as string);
                 if (snapshot) {
                     this.sendTo(obj.from, obj.command, snapshot, obj.callback);
+                }
+            }
+            if (obj.command === 'getSnapshotDataUrl') {
+                // for the settings and the device manager (imageSendTo, live view): always answers
+                const message = obj.message as GetSnapshotMessage;
+                const id = typeof obj.message === 'string' ? obj.message : message.id;
+                let url = '';
+                if (id && this.deviceNatives[id]) {
+                    const snapshot = await this.getSnapshot(id).catch((e: Error) => {
+                        this.log.warn(`Cannot get a snapshot of ${id}: ${e.message}`);
+                        return undefined;
+                    });
+                    if (snapshot) {
+                        url = `data:image/jpeg;base64,${Buffer.from(snapshot).toString('base64')}`;
+                    }
+                }
+                if (obj.callback) {
+                    this.sendTo(obj.from, obj.command, url, obj.callback);
                 }
             }
             if (obj.command === 'getSnapshot') {

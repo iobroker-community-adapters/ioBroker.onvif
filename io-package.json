@@ -148,6 +148,7 @@
     "messagebox": true,
     "supportedMessages": {
       "custom": true,
+      "deviceManager": true,
       "help": true
     },
     "dataSource": "push",
@@ -166,7 +167,7 @@
     ],
     "globalDependencies": [
       {
-        "admin": ">=7.7.22"
+        "admin": ">=7.9.0"
       }
     ],
     "messages": [
@@ -212,11 +213,16 @@
     ]
   },
   "protectedNative": [
-    "password"
+    "password",
+    "pass"
+  ],
+  "encryptedNative": [
+    "pass"
   ],
   "native": {
     "user": "admin",
-    "password": "admin",
+    "pass": "",
+    "credentialId": "",
     "activateServer": false,
     "useHighRes": false,
     "overwriteSnapshotPort": false,

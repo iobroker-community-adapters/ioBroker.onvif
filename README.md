@@ -37,6 +37,26 @@ Cameras can be searched for manually if Discovery does not work. To do this, an 
 
 Cameras whose IP is entered in the setting "Ignore cameras with these IPs" (comma separated) are never contacted by the adapter. This applies to the discovery, the manual search and cameras already created under Objects.
 
+### Credentials and passwords
+
+Instead of typing user and password, you can select a credential of the central credential storage of admin
+(Settings → Credentials, admin 7.9.0 or newer) in the settings. A credential with login and password gives both; a
+credential with only a key gives the password, the user is taken from the settings. A camera found with a credential
+keeps only its ID, so a changed password is used by all these cameras: the instance restarts when a credential in use
+changes.
+
+All passwords are stored encrypted: the one of the settings (as `pass`) and the one of every camera (in the native of
+its device). The plain text passwords of version 1.x are encrypted at the first start: the instance restarts once.
+The stream URLs in the native of a camera contain no password anymore; the adapter adds it when ffmpeg uses them.
+
+### Device manager
+
+The tab "Cameras" of the settings (and the device manager of admin) shows all cameras: a current picture on the card of
+every connected camera (cameras without a snapshot URL take it with ffmpeg, so only on request), and in the details a
+live view (one picture after the other) with the stream URLs without password, e.g. for go2rtc. There you can also
+discover cameras, add a camera by its IP address, change the user and password (or the credential) of a camera, read
+its infos again and delete it.
+
 ## States
 
 onvif.0.IP_PORT.events Events of the camera like e.g. motion detection. Sometimes you have to trigger the event to see it.
@@ -80,6 +100,9 @@ sendTo('onvif.0', 'snapshot', '192_168_178_100_80', (result) => {
 The image is a Buffer, which arrives in a script as `{ type: 'Buffer', data: [...] }` (`Buffer.from(result.data)`).
 The message "getSnapshot" with `{ id: '192_168_178_100_80' }` answers `{ img: { rawImage } }` with the same Buffer; with
 `{ id: '192_168_178_100_80', base64: true }` it answers `{ img: { base64 } }`, the JPEG as a base64 string.
+
+The message "getSnapshotDataUrl" with `{ id: '192_168_178_100_80' }` always answers: the picture as
+`data:image/jpeg;base64,...`, or `''` if there is none (used by the device manager).
 
 The message "help" (`sendTo('onvif.0', 'help', {}, result => ...)`) answers `{ help, commands }`: a description of all
 messages and states for AI agents (e.g. ioBroker.pi-agent) and script authors, and the list of all commands, each with
@@ -311,6 +334,11 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 -->
 ### **WORK IN PROGRESS**
 - (copilot) Adapter requires node.js >= 22.19.0 now
+- (GermanBluefox) Breaking: requires admin 7.9.0 or newer
+- (GermanBluefox) User and password can be taken from a credential of the central credential storage of admin (Settings → Credentials)
+- (GermanBluefox) All passwords are stored encrypted now, also the ones of the cameras and in their stream URLs; existing ones are migrated at the first start
+- (GermanBluefox) Added the device manager, also as the tab "Cameras" in the settings: pictures of the cameras, live view, add, change the login and delete cameras
+- (GermanBluefox) Added the message "getSnapshotDataUrl"
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

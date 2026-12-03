@@ -40,11 +40,14 @@ typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
 
 | Path | Content |
 | --- | --- |
-| `src/main.ts` | the whole adapter: one `Onvif extends utils.Adapter` class, plus `HELP`/`COMMANDS` |
-| `src/lib/types.ts` | `DeviceNative` (native of a camera device), `OnvifCam` (Cam + watchdog fields), event and message shapes |
+| `src/main.ts` | the adapter: one exported `Onvif extends utils.Adapter` class, plus `HELP`/`COMMANDS` |
+| `src/lib/deviceManagement.ts` | `OnvifDeviceManagement` (dm-utils): cards, details, actions; calls public methods of `Onvif` |
+| `src/lib/i18n.ts` | `t(key)`: a text of `admin/i18n` in all languages, for the device manager |
+| `src/lib/types.ts` | `DeviceNative` (native of a camera device), `Login`, `OnvifCam` (Cam + watchdog fields), events, messages |
 | `src/lib/utils.ts` | `maskPassword`, IP range helpers (`generateRange`, `toLong`, `fromLong`) |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
-| `admin/jsonConfig.json` | the settings; `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text) |
+| `admin/jsonConfig.json` | the settings, tabs "Main settings" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text) |
+| `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin |
 
 `src/lib/adapter-config.d.ts` is hand-maintained and must be kept in sync with `native` in `io-package.json` **and**
 with `admin/jsonConfig.json` — nothing generates it. `startIp`/`endIp`/`port` are only used by the settings: they
@@ -53,8 +56,14 @@ are sent with the message `manualSearch`.
 ### Cameras
 
 - Device id: `<hostname>_<port>` with `.` → `_`. `native` (`DeviceNative`) holds ip, port, hostname, user,
-  password and the snapshot/stream URLs; it is what `onReady` reconnects with. Each camera keeps its own
-  credentials — `config.user`/`password` are only used for the discovery.
+  password (or `credentialId`) and the snapshot/stream URLs; it is what `onReady` reconnects with. Each camera keeps
+  its own credentials — `config.user`/`pass`/`credentialId` are only used for the discovery.
+- Passwords: in the object the camera password is encrypted (`encrypted: true`, `storedNative()`), empty with a
+  `credentialId`; `readDeviceNative()` decrypts it or reads the credential. Stream URLs are stored without login,
+  `streamUrlWithLogin()` adds it for ffmpeg. Natives without `encrypted` are 1.x (plain text, login inside the stream
+  URLs) and are migrated there. The settings password is `pass` (`encryptedNative`); the 1.x plain text `password` is
+  moved into it by `migrateSettingsPassword()` (updateConfig, restart). A new attribute on purpose: plain text and
+  encrypted values cannot be told apart with every system secret. A change of a credential in use restarts.
 - `this.devices` maps hostname (and after a reconnect also the IP) → `OnvifCam`; `this.deviceNatives` maps device
   id → native. Remote commands look the camera up by `native.ip`.
 - `fetchCameraInfos()` reads everything from the camera and writes it with `json2iob` under `infos.*`, `general.*`,
@@ -83,7 +92,8 @@ The optional HTTP server (`activateServer`, `serverPort`) serves `/<device id>` 
 
 ### Messages
 
-`help` answers `HELP` and `COMMANDS` for AI agents. **Keep them in sync with `onMessage`**: `test/testHelp.js` reads
+`help` answers `HELP` and `COMMANDS` for AI agents. `dm:*` messages are answered by dm-utils itself.
+`getSnapshotDataUrl` always answers (data URL or `''`): `imageSendTo` and `live.js` wait for it. **Keep them in sync with `onMessage`**: `test/testHelp.js` reads
 the `obj.command === '...'` comparisons out of `build/main.js` between `async onMessage(` and `async onStateChange(`,
 so keep that form and that method order.
 
@@ -91,7 +101,9 @@ so keep that form and that method order.
 
 `test/testSnapshot.js` and `test/testHelp.js` run `build/main.js` in a `vm` context with a stubbed `require`. A new
 import in `src/main.ts` must be added to the `modules` map of both tests, otherwise they fail with
-"Unexpected dependency". The CI runs them as `test:unit` after the build (`build: true`).
+"Unexpected dependency" (`./lib/deviceManagement` is stubbed there). `test/testDeviceManagement.js` loads
+`build/lib/deviceManagement.js` with the real dm-utils and a fake adapter, and checks that every `t('...')` key and every
+language file is complete. The CI runs them as `test:unit` after the build (`build: true`).
 
 ### Kept from the JS version on purpose
 

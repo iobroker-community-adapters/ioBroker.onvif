@@ -31,6 +31,7 @@ function askHelp() {
     onvif: {},
     xml2js: {},
     './lib/utils': require('../build/lib/utils'),
+    './lib/deviceManagement': { OnvifDeviceManagement: class {} },
     'node:http': require('node:http'),
   };
   const fakeModule = { exports: {} };

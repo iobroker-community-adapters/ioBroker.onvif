@@ -5,8 +5,12 @@ declare global {
         interface AdapterConfig {
             /** ONVIF user for the discovery at the start (each camera keeps its own in the native of its device) */
             user: string;
-            /** ONVIF password for the discovery at the start (protectedNative) */
-            password: string;
+            /** ONVIF password for the discovery at the start (encryptedNative) */
+            pass: string;
+            /** ID of a credential (`system.credentials.<name>`): its login and password (or key) replace user and pass */
+            credentialId: string;
+            /** 1.x: the password as plain text. Moved into `pass` at the first start, empty afterwards (protectedNative) */
+            password?: string;
             /** Serve the snapshots without password on `serverPort` */
             activateServer: boolean;
             /** Take the ffmpeg snapshot from the main stream instead of the sub stream, even if a snapshot URL exists */

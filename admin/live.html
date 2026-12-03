@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>ONVIF live view</title>
+        <style>
+            html,
+            body {
+                margin: 0;
+                height: 100%;
+                background: #000;
+                overflow: hidden;
+                font-family: Roboto, Arial, sans-serif;
+            }
+            #picture {
+                display: block;
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                cursor: zoom-in;
+            }
+            #status {
+                position: absolute;
+                left: 8px;
+                bottom: 6px;
+                color: #fff;
+                font-size: 12px;
+                text-shadow: 0 0 3px #000;
+                pointer-events: none;
+            }
+        </style>
+        <!-- served by admin: the same socket the settings pages use -->
+        <script src="../../lib/js/socket.io.js"></script>
+    </head>
+    <body>
+        <img
+            id="picture"
+            alt=""
+        />
+        <div id="status">…</div>
+        <script src="live.js"></script>
+    </body>
+</html>

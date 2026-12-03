@@ -1,6 +1,12 @@
 import type { Cam } from 'onvif';
 
-/** `native` of a camera device `onvif.<i>.<id>` */
+/**
+ * `native` of a camera device `onvif.<i>.<id>`.
+ *
+ * In the object the password is encrypted with the system secret (`encrypted: true`), or empty if the camera takes
+ * user and password from `credentialId`. In `this.deviceNatives` of the adapter it is the usable one: decrypted, or
+ * read from the credential.
+ */
 export interface DeviceNative {
     /** host and port with "_" instead of ".", e.g. 192_168_178_100_80 */
     id: string;
@@ -12,11 +18,23 @@ export interface DeviceNative {
     hostname: string;
     user?: string;
     password?: string;
+    /** ID of a credential (`system.credentials.<name>`): its login and password (or key) are used for the camera */
+    credentialId?: string;
+    /** in the object only: `password` is encrypted. 1.x wrote it as plain text, without this flag */
+    encrypted?: boolean;
     snapshotUrl?: string;
-    /** RTSP URL of the first profile that has one, with user and password in it */
+    /** RTSP URL of the first profile that has one; user and password are added when ffmpeg uses it (1.x stored them in it) */
     majorStreamUrl?: string;
-    /** RTSP URL of the last profile that has one, with user and password in it */
+    /** RTSP URL of the last profile that has one, without user and password like `majorStreamUrl` */
     minorStreamUrl?: string;
+}
+
+/** user and password of a camera, or for the discovery */
+export interface Login {
+    user?: string;
+    password?: string;
+    /** ID of a credential (`system.credentials.<name>`) that gives them instead */
+    credentialId?: string;
 }
 
 /** what the event handling needs of a device: its native */
@@ -37,6 +55,8 @@ export interface OnvifCam extends Cam {
     connected?: boolean;
     /** set by the manual search only (to the hostname) */
     ip?: string;
+    /** the credential user and password were taken from: written into the native instead of the password */
+    credentialId?: string;
 }
 
 export interface InitDeviceOptions {
@@ -44,6 +64,8 @@ export interface InitDeviceOptions {
     port: number | string;
     username?: string;
     password?: string;
+    /** the credential username and password were taken from */
+    credentialId?: string;
 }
 
 /** the rejection of `initDevice()` */
@@ -110,6 +132,8 @@ export interface XmlNode {
 export interface DiscoverMessage {
     user: string;
     password: string;
+    /** a credential instead of user and password */
+    credentialId?: string;
 }
 
 export interface ManualSearchMessage {
@@ -119,6 +143,8 @@ export interface ManualSearchMessage {
     port: string;
     user: string;
     password: string;
+    /** a credential instead of user and password */
+    credentialId?: string;
 }
 
 export interface GetSnapshotMessage {
