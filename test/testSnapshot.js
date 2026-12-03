@@ -302,6 +302,38 @@ describe('Snapshot concurrency and freshness', () => {
     }
   });
 
+  it('lists the port in the used resources registry of js-controller 8 once it is open', async () => {
+    const free = http.createServer();
+    await new Promise((resolve) => free.listen(0, '127.0.0.1', resolve));
+    const port = free.address().port;
+    await new Promise((resolve) => free.close(resolve));
+    const { adapter } = setup();
+    const calls = [];
+    const warnings = [];
+    adapter.log.warn = (message) => warnings.push(message);
+    adapter.supportsFeature = (feature) => feature === 'CONTROLLER_USED_RESOURCES';
+    adapter.checkUsedResource = async (type, data) => {
+      calls.push(['check', type, { ...data }]);
+      return [{ instance: 'web.0', isBlocked: true }];
+    };
+    adapter.registerUsedResource = async (type, data) => calls.push(['register', type, { ...data }]);
+    adapter.config.serverPort = String(port);
+    adapter.config.serverBind = '127.0.0.1';
+    await adapter.startServer();
+    try {
+      if (!adapter.server.listening) await new Promise((resolve) => adapter.server.once('listening', resolve));
+      await new Promise(setImmediate);
+      assert.equal(adapter.server.address().address, '127.0.0.1');
+      assert.deepEqual(calls, [
+        ['check', 'tcpPort', { port, bind: '127.0.0.1' }],
+        ['register', 'tcpPort', { port, bind: '127.0.0.1' }],
+      ]);
+      assert.match(warnings[0], /already used by web\.0/);
+    } finally {
+      await new Promise((resolve) => adapter.server.close(resolve));
+    }
+  });
+
   it('serves concurrent HTTP clients successfully and retains real failure/404 responses', async () => {
     let fail = false;
     const { adapter, calls, advance } = setup(async () => {

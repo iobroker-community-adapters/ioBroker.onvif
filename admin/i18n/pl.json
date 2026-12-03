@@ -60,5 +60,6 @@
     "Snapshot URL": "URL zrzutu",
     "Sub stream": "Strumień pomocniczy",
     "The camera is not connected": "Kamera nie jest połączona",
-    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "Kamera nie jest połączona. Obrazy pochodzą tylko z kamer, z którymi adapter jest połączony."
+    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "Kamera nie jest połączona. Obrazy pochodzą tylko z kamer, z którymi adapter jest połączony.",
+    "Server bind address": "Adres IP serwera"
 }

@@ -290,6 +290,8 @@ If the camera does not have snapshot support, ffmpeg will create a snapshot from
 
 The adapter offers a snapshot server without password. Activate the server in the instance settings and then you can get the current snapshot http://iobrokerIp:8095/CAMERAIP_PORT e.g. http://192.168.0.1:8095/192_168_0_1_80.
 
+"Server bind address" limits the server to one address of the ioBroker host, e.g. `127.0.0.1` for a proxy on the same machine; `0.0.0.0` (default) listens on all IPv4 addresses. With js-controller 8 the port is listed in the used resources of the host, so other instances do not take it, and a warning is logged if another instance has declared the same port.
+
 Insert an image widget in the vis and specify the url as source and select an update time
 
 ## Include snapshot in vis
@@ -339,6 +341,8 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) All passwords are stored encrypted now, also the ones of the cameras and in their stream URLs; existing ones are migrated at the first start
 - (GermanBluefox) Added the device manager, also as the tab "Cameras" in the settings: pictures of the cameras, live view, add, change the login and delete cameras
 - (GermanBluefox) Added the message "getSnapshotDataUrl"
+- (GermanBluefox) Added the setting "Server bind address" for the snapshot server (default `0.0.0.0`)
+- (GermanBluefox) The port of the snapshot server is reported to the used resources of js-controller 8
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

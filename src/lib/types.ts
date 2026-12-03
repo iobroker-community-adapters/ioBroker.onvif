@@ -151,3 +151,30 @@ export interface GetSnapshotMessage {
     id: string;
     base64?: boolean;
 }
+
+/** a TCP port in the used resources registry of js-controller 8 */
+export interface TcpPortResource {
+    port: number;
+    bind?: string;
+    family?: 4 | 6;
+}
+
+/** an entry of the used resources registry of js-controller 8 */
+export interface RegisteredResource {
+    type: string;
+    data: Record<string, string | number | boolean>;
+    /** the instance that occupies the resource, e.g. "web.0" */
+    instance: string;
+    ts: number;
+    /** the instance runs and holds the resource (false: it would occupy it when started) */
+    isBlocked: boolean;
+}
+
+/**
+ * The used resources registry of js-controller 8 (`supportsFeature('CONTROLLER_USED_RESOURCES')`, with
+ * `common.declareUsedResources: true`): not in `@iobroker/types` 7 yet, so only the part this adapter calls.
+ */
+export interface UsedResourcesApi {
+    registerUsedResource(type: 'tcpPort', data: TcpPortResource): Promise<void>;
+    checkUsedResource(type: 'tcpPort', data?: Partial<TcpPortResource>): Promise<RegisteredResource[]>;
+}

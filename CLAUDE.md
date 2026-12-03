@@ -88,7 +88,11 @@ not cached. With a snapshot URL (and without `useHighRes`) it uses `urllib` with
 on 401; otherwise ffmpeg grabs one frame from the RTSP stream (sub stream, or main stream with `useHighRes`), with a
 15 s timeout. `fluent-ffmpeg` and the ffmpeg/ffprobe installers are loaded on first use with `require()`.
 
-The optional HTTP server (`activateServer`, `serverPort`) serves `/<device id>` without password.
+The optional HTTP server (`activateServer`, `serverPort`, `serverBind`) serves `/<device id>` without password.
+`common.declareUsedResources: true`: with js-controller 8 (`supportsFeature('CONTROLLER_USED_RESOURCES')`) the adapter
+registers that port itself as `tcpPort` once it listens, and checks it before. Without the flag the controller would
+derive a port from `native.port`, which here is the list of ports of the manual search. The registry API is not in
+`@iobroker/types` 7: `UsedResourcesApi` in `types.ts` covers the two calls used.
 
 ### Messages
 
@@ -113,7 +117,7 @@ language file is complete. The CI runs them as `test:unit` after the build (`bui
   active source. Fixing it can change `native.snapshotUrl` of existing cameras.
 - `deviceProfiles.reverse()` reorders the array that is written to `infos.deviceProfiles`.
 - In the discovery scopes a repeated key becomes `[key, value]` instead of `[firstValue, value]` (only logged).
-- `serverPort` is saved as text by the settings; `listen()` takes a numeric string as a port.
+- `serverPort` was saved as text by older settings; `listen()` takes a numeric string as a port.
 - PTZ commands (`gotoPreset`, `gotoHomePosition`) do not pass a profile token: the library uses its active source.
 
 ## Release flow

@@ -60,5 +60,6 @@
     "Snapshot URL": "URL снимка",
     "Sub stream": "Дополнительный поток",
     "The camera is not connected": "Камера не подключена",
-    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "Камера не подключена. Изображения есть только у камер, к которым подключён адаптер."
+    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "Камера не подключена. Изображения есть только у камер, к которым подключён адаптер.",
+    "Server bind address": "IP-адрес сервера"
 }

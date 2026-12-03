@@ -145,6 +145,7 @@
     "compact": true,
     "nogit": true,
     "connectionType": "local",
+    "declareUsedResources": true,
     "messagebox": true,
     "supportedMessages": {
       "custom": true,
@@ -227,6 +228,7 @@
     "useHighRes": false,
     "overwriteSnapshotPort": false,
     "serverPort": 8095,
+    "serverBind": "0.0.0.0",
     "overwritePort": null,
     "overwriteUrl": null,
     "ignoreIps": "",

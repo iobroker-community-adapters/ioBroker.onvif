@@ -30,6 +30,7 @@ import type {
     ProfileStreamUris,
     ScopeObject,
     SnapshotRequest,
+    UsedResourcesApi,
 } from './lib/types';
 import { generateRange, maskPassword } from './lib/utils';
 
@@ -270,7 +271,7 @@ export class Onvif extends utils.Adapter {
         this.log.info('Finished onvif discovery');
         if (this.config.activateServer) {
             this.log.info('Starting snapshot server');
-            this.startServer();
+            await this.startServer();
         }
         // Watchdog: the onvif event pull loop dies silently on errors that are not in its
         // retry list (e.g. "Network timeout", HTTP 5xx, SOAP faults) which happen while a
@@ -572,7 +573,36 @@ export class Onvif extends utils.Adapter {
         this.log.info(`Reconnected to ${deviceId}`);
     }
 
-    private startServer(): void {
+    /**
+     * The used resources registry of the host (js-controller 8), or undefined with an older controller.
+     */
+    private usedResources(): UsedResourcesApi | undefined {
+        // the feature is not in the SupportedFeature type of @iobroker/types 7 yet
+        return this.supportsFeature?.('CONTROLLER_USED_RESOURCES' as ioBroker.SupportedFeature)
+            ? (this as unknown as UsedResourcesApi)
+            : undefined;
+    }
+
+    private async startServer(): Promise<void> {
+        // older settings saved the port as text. 0 is a port the OS picks: not a static one for the registry
+        const port = Number(this.config.serverPort);
+        // empty: all addresses, like before the setting existed
+        const bind = (this.config.serverBind || '').trim() || undefined;
+        const resource = bind ? { port, bind } : { port };
+        const registry = Number.isInteger(port) && port > 0 && port < 65536 ? this.usedResources() : undefined;
+        if (registry) {
+            // only a better message than EADDRINUSE: the registry knows what instances declare, not the OS
+            try {
+                const held = await registry.checkUsedResource('tcpPort', resource);
+                if (held.length) {
+                    this.log.warn(
+                        `Port ${port} of the snapshot server is already used by ${held.map(entry => entry.instance).join(', ')}`,
+                    );
+                }
+            } catch (e) {
+                this.log.debug(`Cannot check whether port ${port} is used: ${(e as Error).message}`);
+            }
+        }
         this.server = createServer(async (req, res) => {
             try {
                 const camId = (req.url as string).split('/')[1].split('?')[0];
@@ -606,9 +636,21 @@ export class Onvif extends utils.Adapter {
                 `Error starting server: ${error} check port: ${this.config.serverPort} is not used by other application`,
             );
         });
+        // js-controller 8: list the port in the used resources registry of the host once it is really open, so a
+        // new instance of another adapter does not pick it. The host drops it at the next start of this instance
+        // and marks it as not blocked when the instance stops.
+        this.server.on('listening', () => {
+            registry
+                ?.registerUsedResource('tcpPort', resource)
+                .catch((e: Error) => this.log.warn(`Cannot register port ${port} as used: ${e.message}`));
+        });
         try {
-            // the settings save the port as text: listen() takes a numeric string as a port, too
-            this.server.listen(this.config.serverPort as number);
+            // older settings saved the port as text: listen() takes a numeric string as a port, too
+            if (bind) {
+                this.server.listen(this.config.serverPort as number, bind);
+            } else {
+                this.server.listen(this.config.serverPort as number);
+            }
         } catch (error) {
             this.log.error(
                 `Error starting server: ${error} check port: ${this.config.serverPort} is not used by other application`,

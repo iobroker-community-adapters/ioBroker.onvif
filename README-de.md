@@ -282,6 +282,8 @@ Wenn die Kamera keine Snapshot Unterstützng hat wird mit ffmpeg ein snapshot au
 
 Der Adapter bietet ein Snapshot Server ohne Passwort an. Dazu Server aktivieren in den Instanzeinstellungen und dann kann der aktuelle Snapshot http://iobrokerIp:8095/CAMERAIP_PORT z.B. http://192.168.0.1:8095/192_168_0_1_80 abgerufen werden.
 
+Mit „IP-Adresse des Servers“ lauscht der Server nur auf einer Adresse des ioBroker-Hosts, z. B. `127.0.0.1` für einen Proxy auf demselben Rechner; `0.0.0.0` (Standard) heißt alle IPv4-Adressen. Ab js-controller 8 wird der Port in den belegten Ressourcen des Hosts eingetragen, damit andere Instanzen ihn nicht nehmen, und es wird gewarnt, wenn eine andere Instanz denselben Port angemeldet hat.
+
 In der Vis ein Image Widget einfügen und die Url als Quelle angeben und eine Updatezeit auswählen
 
 ## Snapshot in vis einbinden

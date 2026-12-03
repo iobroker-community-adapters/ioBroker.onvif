@@ -60,5 +60,6 @@
     "Snapshot URL": "Snapshot URL",
     "Sub stream": "Sub stream",
     "The camera is not connected": "The camera is not connected",
-    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "The camera is not connected. Pictures come only from cameras the adapter is connected to."
+    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "The camera is not connected. Pictures come only from cameras the adapter is connected to.",
+    "Server bind address": "Server bind address"
 }

@@ -17,8 +17,10 @@ declare global {
             useHighRes: boolean;
             /** Replace the port of the snapshot URL with the port of the camera (or `overwritePort`) */
             overwriteSnapshotPort: boolean;
-            /** Port of the snapshot server: io-package.json has the number 8095, the settings save it as text */
+            /** Port of the snapshot server: a number; settings saved before 1.2 have it as text */
             serverPort: number | string;
+            /** Address the snapshot server listens on: "0.0.0.0" all IPv4 addresses */
+            serverBind: string;
             /** Port for the snapshot URL when `overwriteSnapshotPort` is set */
             overwritePort: number | null;
             /** URL that replaces the snapshot URL when `overwriteSnapshotPort` is set */

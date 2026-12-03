@@ -60,5 +60,6 @@
     "Snapshot URL": "URL dell'istantanea",
     "Sub stream": "Flusso secondario",
     "The camera is not connected": "La telecamera non è connessa",
-    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "La telecamera non è connessa. Le immagini arrivano solo dalle telecamere a cui l'adattatore è connesso."
+    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "La telecamera non è connessa. Le immagini arrivano solo dalle telecamere a cui l'adattatore è connesso.",
+    "Server bind address": "Indirizzo IP del server"
 }

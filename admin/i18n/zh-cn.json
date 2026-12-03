@@ -60,5 +60,6 @@
     "Snapshot URL": "快照 URL",
     "Sub stream": "子码流",
     "The camera is not connected": "摄像头未连接",
-    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "摄像头未连接。只有适配器已连接的摄像头才提供图片。"
+    "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "摄像头未连接。只有适配器已连接的摄像头才提供图片。",
+    "Server bind address": "服务器绑定地址"
 }
