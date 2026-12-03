@@ -317,6 +317,25 @@ Add the widget `iFrame` and enter the rtsp2web server as source:
 
 If the camera does not have snapshot support, ffmpeg will create a snapshot from the rtsp stream.
 
+## Web component "ONVIF camera" (vis-2, devices, Aura)
+
+The adapter brings the web component `<iob-onvif-camera>` (`common.webComponents`): the hosts of ioBroker web
+components (vis-2, devices, Aura, admin) offer it in their palette. It shows the picture of a camera, one picture
+after the other: the next one is requested "Polling interval" ms after the last one arrived (default 1000 ms), and
+only while the element is visible. A click opens the picture big in a dialog (default every 300 ms).
+
+For a PTZ camera (one with the states `remote.ptz*`) it has PTZ controls: arrows (press and hold; on the focused
+picture also the arrow keys, `+`, `-` and `Home`), zoom, home position and the presets of the camera; the dialog has a
+speed slider too. They send the message "ptz": a move lasts 1 s and is renewed while a control is held, so the camera
+stops by itself when the page is closed. "PTZ controls on the picture" switches them off in the box; in a small box
+(less than 160 × 120 px) they are hidden; the dialog always has them. In the edit mode of the host nothing is sent.
+
+Settings: camera (the device `onvif.0.IP_PORT`), name, PTZ controls on the picture, polling interval, polling
+interval in the dialog. The pictures come with the message `getSnapshotDataUrl` over the connection of the host
+(web or admin): the browser needs neither the password nor the port of the camera.
+
+The sources are in `src-webcomponents/`; `npm run build:wc` builds them into `admin/webcomponents/`.
+
 ## Include snapshot server in vis
 
 The adapter offers a snapshot server without password. Activate the server in the instance settings and then you can get the current snapshot http://iobrokerIp:8095/CAMERAIP_PORT e.g. http://192.168.0.1:8095/192_168_0_1_80.
@@ -383,6 +402,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) A camera that refuses the login is no longer asked every 30 seconds, which kept Reolink cameras locked: the next try is after 5 minutes, then after up to an hour. Snapshots are not requested meanwhile; discovery and manual search no longer add such a camera
 - (GermanBluefox) A camera password that cannot be decrypted is no longer overwritten with an empty one
 - (GermanBluefox) PTZ: controls in the live view of the device manager, the message "ptz" and the states `remote.ptzLeft` ... `remote.ptzZoomOut`, `remote.ptzStop`, `remote.ptzSpeed`, `remote.ptzStep` and `remote.ptzSetPreset`; `remote.gotoPreset` offers the presets of the camera
+- (GermanBluefox) Added the web component "ONVIF camera" for vis-2, devices and Aura: the picture of a camera, big on a click, with PTZ controls for a PTZ camera
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

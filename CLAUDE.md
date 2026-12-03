@@ -18,6 +18,8 @@ adapter or the tests.
 ```bash
 npm run build                             # tsc -p tsconfig.build.json  -> build/
 npm run watch                             # same in watch mode
+npm run build:wc                          # web component: src-webcomponents -> admin/webcomponents (committed)
+npm run lint:wc                           # eslint + tsc of src-webcomponents (own config, ignored by npm run lint)
 npm run check                             # type check only (tsconfig.json, noEmit)
 npm run lint                              # eslint (@iobroker/eslint-config, flat config)
 npx eslint -c eslint.config.mjs --fix src # autofix + prettier formatting
@@ -48,6 +50,8 @@ typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
 | `admin/jsonConfig.json` | the settings, tabs "Discovery", "Snapshots" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text); `test/testDeviceManagement.js` checks that every text has a translation |
 | `src/lib/web.ts` | web extension (`common.webExtension`), runs in the process of **web**: `/<onvif instance>/<device id>` → `getSnapshotDataUrl` |
+| `src-webcomponents/` | the web component `<iob-onvif-camera>` (own package.json, Vite, plain DOM): `camera.ts` element, `ptz.ts` controls, `manifest.ts` + `manifestWords.ts` (build only), `i18n.ts`, `styles.ts` |
+| `admin/webcomponents/` | its build output `onvif-camera.js` + manifest `onvif-camera.json`, **committed**, listed in `common.webComponents`: rebuild with `npm run build:wc` after a change of the sources |
 | `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin; with `ptz=1` PTZ controls that send `ptz` |
 
 `src/lib/adapter-config.d.ts` is hand-maintained and must be kept in sync with `native` in `io-package.json` **and**
@@ -122,6 +126,18 @@ at most 10 s). The same move again only renews the timer: the live view sends it
 held, so a closed page stops the camera within a second. The library puts preset names and tokens into the XML as
 they are: `xmlEscape()`. `remote.gotoPreset` gets the presets as `common.states` (replaced, not merged).
 
+### Web component
+
+`<iob-onvif-camera>` (`@iobroker/web-components`, base class `IobWebComponent`) runs in the browser of the host
+(vis-2, devices, Aura, admin) with the host's socket. Setting `camera` is the device `onvif.<n>.<id>`. It polls
+`getSnapshotDataUrl` (next request `pollingInterval` after the answer; paused off screen, on a hidden page and while
+its dialog polls with `pollingIntervalFull`), shows a hint from `system.adapter.<instance>.alive` and
+`<id>.connection`, and treats a camera as PTZ when the object `<id>.remote.ptzLeft` exists. The controls send `ptz`
+(`move` with `time: 1000` every 400 ms while held, `stop` on release, `home`, `preset`, `presets`); in `editMode`
+nothing is sent. It imports nothing at runtime (one module, no React). `test/testWebComponent.js` checks the manifest,
+the module and that the messages, PTZ actions and states it uses exist in `build/main.js`: renaming one of them
+breaks the component.
+
 ### Messages
 
 `help` answers `HELP` and `COMMANDS` for AI agents. `dm:*` messages are answered by dm-utils itself.
@@ -135,7 +151,8 @@ so keep that form and that method order.
 import in `src/main.ts` must be added to the `modules` map of both tests, otherwise they fail with
 "Unexpected dependency" (`./lib/deviceManagement` is stubbed there). `test/testDeviceManagement.js` loads
 `build/lib/deviceManagement.js` with the real dm-utils and a fake adapter, and checks that every `t('...')` key and every
-language file is complete. `test/testWeb.js` runs `build/lib/web.js` with a fake app and web adapter. The CI runs them as `test:unit` after the build (`build: true`).
+language file is complete. `test/testWeb.js` runs `build/lib/web.js` with a fake app and web adapter.
+`test/testWebComponent.js` reads `admin/webcomponents/` (no DOM: the element itself is not run). The CI runs them as `test:unit` after the build (`build: true`).
 
 ### Kept from the JS version on purpose
 

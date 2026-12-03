@@ -309,6 +309,27 @@ Das Widget `iFrame` hinzufügen und als Quelle den rtsp2web Server eintragen:
 
 Wenn die Kamera keine Snapshot Unterstützng hat wird mit ffmpeg ein snapshot aus dem rtsp stream erzeugt.
 
+## Web-Komponente „ONVIF-Kamera“ (vis-2, devices, Aura)
+
+Der Adapter bringt die Web-Komponente `<iob-onvif-camera>` mit (`common.webComponents`): Die Hosts für
+ioBroker-Web-Komponenten (vis-2, devices, Aura, admin) bieten sie in ihrer Palette an. Sie zeigt das Bild einer
+Kamera, ein Bild nach dem anderen: Das nächste wird „Abrufintervall“ ms nach dem Eintreffen des letzten angefordert
+(Standard 1000 ms), und nur, solange das Element sichtbar ist. Ein Klick öffnet das Bild groß in einem Dialog
+(Standard alle 300 ms).
+
+Bei einer PTZ-Kamera (einer mit den Datenpunkten `remote.ptz*`) hat sie eine PTZ-Steuerung: Pfeile (gedrückt halten;
+auf dem fokussierten Bild auch die Pfeiltasten, `+`, `-` und `Pos1`), Zoom, Grundstellung und die Presets der Kamera;
+der Dialog hat zusätzlich einen Regler für die Geschwindigkeit. Sie schickt die Nachricht „ptz“: Eine Bewegung dauert
+1 s und wird verlängert, solange ein Knopf gehalten wird, so dass die Kamera von selbst anhält, wenn die Seite
+geschlossen wird. „PTZ-Steuerung auf dem Bild“ schaltet sie in der Kachel ab; in einer kleinen Kachel (unter
+160 × 120 px) ist sie ausgeblendet; der Dialog hat sie immer. Im Bearbeitungsmodus des Hosts wird nichts gesendet.
+
+Einstellungen: Kamera (das Gerät `onvif.0.IP_PORT`), Name, PTZ-Steuerung auf dem Bild, Abrufintervall, Abrufintervall
+im Dialog. Die Bilder kommen mit der Nachricht `getSnapshotDataUrl` über die Verbindung des Hosts (web oder admin):
+Der Browser braucht weder das Passwort noch den Port der Kamera.
+
+Die Quellen liegen in `src-webcomponents/`; `npm run build:wc` baut sie nach `admin/webcomponents/`.
+
 ## Snapshot Server in vis einbinden
 
 Der Adapter bietet ein Snapshot Server ohne Passwort an. Dazu Server aktivieren in den Instanzeinstellungen und dann kann der aktuelle Snapshot http://iobrokerIp:8095/CAMERAIP_PORT z.B. http://192.168.0.1:8095/192_168_0_1_80 abgerufen werden.

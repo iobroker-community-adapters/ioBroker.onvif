@@ -147,6 +147,9 @@
     "connectionType": "local",
     "declareUsedResources": true,
     "webExtension": "build/lib/web.js",
+    "webComponents": [
+      "webcomponents/onvif-camera.json"
+    ],
     "messagebox": true,
     "supportedMessages": {
       "custom": true,
