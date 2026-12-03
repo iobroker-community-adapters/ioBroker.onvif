@@ -321,6 +321,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) Fixed: writing `remote.refresh` (as the README called it) now reads the infos again like `remote.Refresh`
 - (GermanBluefox) Added the option `base64: true` to the message "getSnapshot": the picture comes as a base64 string instead of a serialized Buffer
 - (GermanBluefox) The adapter was refactored to TypeScript and the settings use translation files. Because the code is compiled now, the adapter can only be installed from npm, not from GitHub
+- (GermanBluefox) Fixed a crash of the adapter when the port of the snapshot server is already in use: it is logged now
 
 ### 1.1.9 (2026-09-13)
 

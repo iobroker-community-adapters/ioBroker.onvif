@@ -261,6 +261,23 @@ describe('Snapshot concurrency and freshness', () => {
     assert.ok(refreshed.every(([c, address]) => c === cam && address === '192.168.1.5'));
   });
 
+  it('logs a used server port instead of crashing', async () => {
+    const blocker = http.createServer();
+    await new Promise((resolve) => blocker.listen(0, resolve));
+    const { adapter } = setup();
+    const errors = [];
+    adapter.log.error = (message) => errors.push(message);
+    adapter.config.serverPort = blocker.address().port;
+    try {
+      adapter.startServer();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], /Error starting server: .*EADDRINUSE/);
+    } finally {
+      await new Promise((resolve) => blocker.close(resolve));
+    }
+  });
+
   it('serves concurrent HTTP clients successfully and retains real failure/404 responses', async () => {
     let fail = false;
     const { adapter, calls, advance } = setup(async () => {

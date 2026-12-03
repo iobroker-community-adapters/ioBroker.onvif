@@ -451,6 +451,13 @@ class Onvif extends utils.Adapter {
                 this.log.error(error.stack);
             }
         });
+        // a used port (EADDRINUSE) comes as an 'error' event, not as an exception of listen():
+        // without a listener it would crash the adapter
+        this.server.on('error', error => {
+            this.log.error(
+                `Error starting server: ${error} check port: ${this.config.serverPort} is not used by other application`,
+            );
+        });
         try {
             // the settings save the port as text: listen() takes a numeric string as a port, too
             this.server.listen(this.config.serverPort as number);
