@@ -61,5 +61,7 @@
     "Sub stream": "Sub stream",
     "The camera is not connected": "The camera is not connected",
     "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "The camera is not connected. Pictures come only from cameras the adapter is connected to.",
-    "Server bind address": "Server bind address"
+    "Server bind address": "Server bind address",
+    "Web instance": "Web instance",
+    "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80": "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80"
 }

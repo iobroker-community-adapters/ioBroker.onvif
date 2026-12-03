@@ -61,5 +61,7 @@
     "Sub stream": "Flux secondaire",
     "The camera is not connected": "La caméra n'est pas connectée",
     "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "La caméra n'est pas connectée. Les images ne proviennent que des caméras auxquelles l'adaptateur est connecté.",
-    "Server bind address": "Adresse IP du serveur"
+    "Server bind address": "Adresse IP du serveur",
+    "Web instance": "Instance web",
+    "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80": "Servir les instantanés aussi via une instance web, avec son HTTPS et sa connexion : http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT p. ex. https://192.168.0.1:8082/onvif.0/192_168_0_1_80"
 }

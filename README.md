@@ -294,6 +294,10 @@ The adapter offers a snapshot server without password. Activate the server in th
 
 Insert an image widget in the vis and specify the url as source and select an update time
 
+## Snapshots via the web adapter
+
+Instead of the own server (or in addition), the snapshots can be served by an instance of the web adapter: choose it as "Web instance" in the instance settings (or "all"). The snapshot is then at `http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT`, e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80 – on the port of web, with its HTTPS and, if web has authentication enabled, only after its login. No own port is needed. The web instance asks the onvif instance for every picture with the message `getSnapshotDataUrl`, so it works also if onvif runs on another host (the adapter has to be installed on the host of web, too).
+
 ## Include snapshot in vis
 
 If possible use the snapshotUri e.g.
@@ -343,6 +347,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (GermanBluefox) Added the message "getSnapshotDataUrl"
 - (GermanBluefox) Added the setting "Server bind address" for the snapshot server (default `0.0.0.0`)
 - (GermanBluefox) The port of the snapshot server is reported to the used resources of js-controller 8
+- (GermanBluefox) Added a web extension: the snapshots can be served by the web adapter, with its HTTPS and login
 
 - (rug1024) Fixed HTTP 500 for concurrent snapshot requests to the same camera
 - (GermanBluefox) Added ignore list for camera IPs (#391)

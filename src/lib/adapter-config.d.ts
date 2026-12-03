@@ -21,6 +21,8 @@ declare global {
             serverPort: number | string;
             /** Address the snapshot server listens on: "0.0.0.0" all IPv4 addresses */
             serverBind: string;
+            /** web instance (e.g. "web.0", "*" all) that serves the snapshots as web extension (build/lib/web.js); "" none */
+            webInstance: string;
             /** Port for the snapshot URL when `overwriteSnapshotPort` is set */
             overwritePort: number | null;
             /** URL that replaces the snapshot URL when `overwriteSnapshotPort` is set */

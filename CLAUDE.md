@@ -47,6 +47,7 @@ typescript-eslint, which `@iobroker/eslint-config` uses, needs it.
 | `src/lib/utils.ts` | `maskPassword`, IP range helpers (`generateRange`, `toLong`, `fromLong`) |
 | `src/lib/adapter-config.d.ts` | augments `ioBroker.AdapterConfig` |
 | `admin/jsonConfig.json` | the settings, tabs "Main settings" and "Cameras" (`deviceManager`); `"i18n": true` with the flat `admin/i18n/<lang>.json` (key = English text) |
+| `src/lib/web.ts` | web extension (`common.webExtension`), runs in the process of **web**: `/<onvif instance>/<device id>` → `getSnapshotDataUrl` |
 | `admin/live.html`, `admin/live.js` | live view in the DM details (iframe): one `getSnapshotDataUrl` after the other via the socket of admin |
 
 `src/lib/adapter-config.d.ts` is hand-maintained and must be kept in sync with `native` in `io-package.json` **and**
@@ -89,6 +90,10 @@ on 401; otherwise ffmpeg grabs one frame from the RTSP stream (sub stream, or ma
 15 s timeout. `fluent-ffmpeg` and the ffmpeg/ffprobe installers are loaded on first use with `require()`.
 
 The optional HTTP server (`activateServer`, `serverPort`, `serverBind`) serves `/<device id>` without password.
+The web extension (`src/lib/web.ts`, loaded by web if `native.webInstance` is its namespace or `*`; `""` = off) serves
+the same under `/<onvif instance>/<device id>` of web. It runs in the process of web with web's `adapter`, so it cannot
+call `getSnapshot()`: it checks `alive` (a message to a stopped instance would be handled at its next start) and sends
+`getSnapshotDataUrl`. It imports nothing at runtime: keep it that way, web `require()`s it from the onvif package.
 `common.declareUsedResources: true`: with js-controller 8 (`supportsFeature('CONTROLLER_USED_RESOURCES')`) the adapter
 registers that port itself as `tcpPort` once it listens, and checks it before. Without the flag the controller would
 derive a port from `native.port`, which here is the list of ports of the manual search. The registry API is not in
@@ -107,7 +112,7 @@ so keep that form and that method order.
 import in `src/main.ts` must be added to the `modules` map of both tests, otherwise they fail with
 "Unexpected dependency" (`./lib/deviceManagement` is stubbed there). `test/testDeviceManagement.js` loads
 `build/lib/deviceManagement.js` with the real dm-utils and a fake adapter, and checks that every `t('...')` key and every
-language file is complete. The CI runs them as `test:unit` after the build (`build: true`).
+language file is complete. `test/testWeb.js` runs `build/lib/web.js` with a fake app and web adapter. The CI runs them as `test:unit` after the build (`build: true`).
 
 ### Kept from the JS version on purpose
 

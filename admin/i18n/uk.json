@@ -61,5 +61,7 @@
     "Sub stream": "Додатковий потік",
     "The camera is not connected": "Камера не підключена",
     "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "Камера не підключена. Зображення є лише з камер, до яких підключений адаптер.",
-    "Server bind address": "IP-адреса сервера"
+    "Server bind address": "IP-адреса сервера",
+    "Web instance": "Екземпляр web",
+    "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80": "Віддавати знімки також через екземпляр web, з його HTTPS і входом: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT, напр. https://192.168.0.1:8082/onvif.0/192_168_0_1_80"
 }

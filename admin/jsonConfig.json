@@ -231,6 +231,41 @@
             }
           }
         },
+        "_web": {
+          "newLine": true,
+          "type": "panel",
+          "items": {
+            "_webHint": {
+              "type": "staticText",
+              "newLine": true,
+              "text": "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80",
+              "style": {
+                "paddingTop": 20,
+                "fontWeight": "bold",
+                "font-size": "1rem"
+              },
+              "xs": 12,
+              "sm": 12,
+              "md": 12,
+              "lg": 12,
+              "xl": 12
+            },
+            "webInstance": {
+              "newLine": true,
+              "type": "instance",
+              "adapter": "web",
+              "all": true,
+              "allowDeactivate": true,
+              "label": "Web instance",
+              "default": "",
+              "xs": 12,
+              "sm": 12,
+              "md": 6,
+              "lg": 4,
+              "xl": 4
+            }
+          }
+        },
         "_settings": {
           "type": "panel",
           "label": "General",

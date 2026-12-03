@@ -146,6 +146,7 @@
     "nogit": true,
     "connectionType": "local",
     "declareUsedResources": true,
+    "webExtension": "build/lib/web.js",
     "messagebox": true,
     "supportedMessages": {
       "custom": true,
@@ -229,6 +230,7 @@
     "overwriteSnapshotPort": false,
     "serverPort": 8095,
     "serverBind": "0.0.0.0",
+    "webInstance": "",
     "overwritePort": null,
     "overwriteUrl": null,
     "ignoreIps": "",

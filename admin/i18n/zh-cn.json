@@ -61,5 +61,7 @@
     "Sub stream": "子码流",
     "The camera is not connected": "摄像头未连接",
     "The camera is not connected. Pictures come only from cameras the adapter is connected to.": "摄像头未连接。只有适配器已连接的摄像头才提供图片。",
-    "Server bind address": "服务器绑定地址"
+    "Server bind address": "服务器绑定地址",
+    "Web instance": "Web 实例",
+    "Serve the snapshots also via a web instance, with its HTTPS and login: http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT e.g. https://192.168.0.1:8082/onvif.0/192_168_0_1_80": "也通过 web 实例提供快照，使用其 HTTPS 和登录：http(s)://iobrokerIp:8082/onvif.0/CAMERAIP_PORT，例如 https://192.168.0.1:8082/onvif.0/192_168_0_1_80"
 }

@@ -286,6 +286,10 @@ Mit „IP-Adresse des Servers“ lauscht der Server nur auf einer Adresse des io
 
 In der Vis ein Image Widget einfügen und die Url als Quelle angeben und eine Updatezeit auswählen
 
+## Snapshots über den web-Adapter
+
+Statt des eigenen Servers (oder zusätzlich) kann eine Instanz des web-Adapters die Snapshots ausliefern: in den Instanzeinstellungen als „Web-Instanz“ auswählen (oder „alle“). Der Snapshot ist dann unter `http(s)://iobrokerIp:8082/onvif.0/KAMERAIP_PORT` erreichbar, z. B. https://192.168.0.1:8082/onvif.0/192_168_0_1_80 – auf dem Port von web, mit dessen HTTPS und, wenn in web die Anmeldung aktiv ist, nur nach dieser Anmeldung. Ein eigener Port ist nicht nötig. Die web-Instanz holt jedes Bild mit der Nachricht `getSnapshotDataUrl` von der onvif-Instanz; das geht auch, wenn onvif auf einem anderen Host läuft (der Adapter muss dann auch auf dem Host von web installiert sein).
+
 ## Snapshot in vis einbinden
 
 Wenn möglich die snapshotUri verwenden z.B.
