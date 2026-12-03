@@ -1,0 +1,185 @@
+{
+    "$schema": "https://raw.githubusercontent.com/ioBroker/web-components/main/schemas/manifest.json",
+    "manifestVersion": 1,
+    "tag": "iob-onvif-camera",
+    "name": {
+        "en": "ONVIF camera",
+        "de": "ONVIF-Kamera",
+        "ru": "Камера ONVIF",
+        "pt": "Câmera ONVIF",
+        "nl": "ONVIF-camera",
+        "fr": "Caméra ONVIF",
+        "it": "Telecamera ONVIF",
+        "es": "Cámara ONVIF",
+        "pl": "Kamera ONVIF",
+        "uk": "Камера ONVIF",
+        "zh-cn": "ONVIF 摄像机"
+    },
+    "description": {
+        "en": "Picture of an ONVIF camera, big on a click; with pan, tilt and zoom for a PTZ camera",
+        "de": "Bild einer ONVIF-Kamera, groß per Klick; mit Schwenken, Neigen und Zoom bei einer PTZ-Kamera",
+        "ru": "Изображение камеры ONVIF, крупно по щелчку; с поворотом, наклоном и зумом для PTZ-камеры",
+        "pt": "Imagem de uma câmera ONVIF, ampliada com um clique; com pan, tilt e zoom numa câmera PTZ",
+        "nl": "Beeld van een ONVIF-camera, groot met een klik; met pan, tilt en zoom bij een PTZ-camera",
+        "fr": "Image d'une caméra ONVIF, en grand d'un clic ; avec orientation, inclinaison et zoom pour une caméra PTZ",
+        "it": "Immagine di una telecamera ONVIF, grande con un clic; con pan, tilt e zoom per una telecamera PTZ",
+        "es": "Imagen de una cámara ONVIF, en grande con un clic; con giro, inclinación y zoom en una cámara PTZ",
+        "pl": "Obraz z kamery ONVIF, powiększony kliknięciem; z obrotem, pochyleniem i zoomem dla kamery PTZ",
+        "uk": "Зображення камери ONVIF, велике за клацанням; з поворотом, нахилом і зумом для PTZ-камери",
+        "zh-cn": "ONVIF 摄像机的画面，点击放大；PTZ 摄像机可平移、倾斜和变焦"
+    },
+    "icon": "../onvif.png",
+    "module": "onvif-camera.js",
+    "size": {
+        "width": 320,
+        "height": 240
+    },
+    "settings": {
+        "type": "panel",
+        "items": {
+            "camera": {
+                "type": "objectId",
+                "types": "device",
+                "root": "onvif",
+                "label": {
+                    "en": "Camera",
+                    "de": "Kamera",
+                    "ru": "Камера",
+                    "pt": "Câmera",
+                    "nl": "Camera",
+                    "fr": "Caméra",
+                    "it": "Telecamera",
+                    "es": "Cámara",
+                    "pl": "Kamera",
+                    "uk": "Камера",
+                    "zh-cn": "摄像机"
+                },
+                "help": {
+                    "en": "Select the device of the camera, e.g. onvif.0.192_168_1_10_80",
+                    "de": "Gerät der Kamera auswählen, z. B. onvif.0.192_168_1_10_80",
+                    "ru": "Выберите устройство камеры, например onvif.0.192_168_1_10_80",
+                    "pt": "Selecione o dispositivo da câmera, ex. onvif.0.192_168_1_10_80",
+                    "nl": "Kies het apparaat van de camera, bijv. onvif.0.192_168_1_10_80",
+                    "fr": "Sélectionnez l'appareil de la caméra, p. ex. onvif.0.192_168_1_10_80",
+                    "it": "Seleziona il dispositivo della telecamera, es. onvif.0.192_168_1_10_80",
+                    "es": "Seleccione el dispositivo de la cámara, p. ej. onvif.0.192_168_1_10_80",
+                    "pl": "Wybierz urządzenie kamery, np. onvif.0.192_168_1_10_80",
+                    "uk": "Виберіть пристрій камери, напр. onvif.0.192_168_1_10_80",
+                    "zh-cn": "选择摄像机的设备，例如 onvif.0.192_168_1_10_80"
+                }
+            },
+            "title": {
+                "type": "text",
+                "label": {
+                    "en": "Name",
+                    "de": "Name",
+                    "ru": "Название",
+                    "pt": "Nome",
+                    "nl": "Naam",
+                    "fr": "Nom",
+                    "it": "Nome",
+                    "es": "Nombre",
+                    "pl": "Nazwa",
+                    "uk": "Назва",
+                    "zh-cn": "名称"
+                },
+                "help": {
+                    "en": "Shown above the picture; empty: no title",
+                    "de": "Wird über dem Bild angezeigt; leer: kein Titel",
+                    "ru": "Показывается над изображением; пусто: без заголовка",
+                    "pt": "Mostrado acima da imagem; vazio: sem título",
+                    "nl": "Wordt boven de afbeelding getoond; leeg: geen titel",
+                    "fr": "Affiché au-dessus de l'image ; vide : pas de titre",
+                    "it": "Mostrato sopra l'immagine; vuoto: nessun titolo",
+                    "es": "Se muestra encima de la imagen; vacío: sin título",
+                    "pl": "Wyświetlana nad obrazem; puste: bez tytułu",
+                    "uk": "Показується над зображенням; порожньо: без заголовка",
+                    "zh-cn": "显示在图像上方；为空时不显示标题"
+                }
+            },
+            "ptz": {
+                "type": "checkbox",
+                "label": {
+                    "en": "PTZ controls on the picture",
+                    "de": "PTZ-Steuerung auf dem Bild",
+                    "ru": "Управление PTZ на изображении",
+                    "pt": "Controles PTZ na imagem",
+                    "nl": "PTZ-bediening op het beeld",
+                    "fr": "Commandes PTZ sur l'image",
+                    "it": "Comandi PTZ sull'immagine",
+                    "es": "Controles PTZ sobre la imagen",
+                    "pl": "Sterowanie PTZ na obrazie",
+                    "uk": "Керування PTZ на зображенні",
+                    "zh-cn": "图像上的 PTZ 控制"
+                },
+                "help": {
+                    "en": "Only for a camera that can pan, tilt or zoom; the dialog has them always",
+                    "de": "Nur bei einer Kamera, die schwenken, neigen oder zoomen kann; der Dialog hat sie immer",
+                    "ru": "Только для камеры с поворотом, наклоном или зумом; в диалоге оно есть всегда",
+                    "pt": "Só para uma câmera que faz pan, tilt ou zoom; o diálogo tem-nos sempre",
+                    "nl": "Alleen bij een camera die kan pannen, kantelen of zoomen; het dialoogvenster heeft ze altijd",
+                    "fr": "Seulement pour une caméra qui peut pivoter, s'incliner ou zoomer ; la boîte de dialogue les a toujours",
+                    "it": "Solo per una telecamera che può ruotare, inclinarsi o zoomare; la finestra di dialogo li ha sempre",
+                    "es": "Solo para una cámara que puede girar, inclinarse o hacer zoom; el diálogo los tiene siempre",
+                    "pl": "Tylko dla kamery, która może się obracać, pochylać lub zoomować; okno dialogowe ma je zawsze",
+                    "uk": "Лише для камери з поворотом, нахилом або зумом; у діалозі воно є завжди",
+                    "zh-cn": "仅适用于可平移、倾斜或变焦的摄像机；对话框中始终显示"
+                },
+                "default": true
+            },
+            "pollingInterval": {
+                "type": "number",
+                "label": {
+                    "en": "Polling interval (ms)",
+                    "de": "Abrufintervall (ms)",
+                    "ru": "Интервал опроса (мс)",
+                    "pt": "Intervalo de consulta (ms)",
+                    "nl": "Pollinginterval (ms)",
+                    "fr": "Intervalle de scrutation (ms)",
+                    "it": "Intervallo di polling (ms)",
+                    "es": "Intervalo de sondeo (ms)",
+                    "pl": "Interwał odpytywania (ms)",
+                    "uk": "Інтервал опитування (мс)",
+                    "zh-cn": "轮询间隔 (毫秒)"
+                },
+                "help": {
+                    "en": "How long after a picture the next one is requested",
+                    "de": "Wie lange nach einem Bild das nächste angefordert wird",
+                    "ru": "Через сколько после изображения запрашивается следующее",
+                    "pt": "Quanto tempo depois de uma imagem a próxima é solicitada",
+                    "nl": "Hoe lang na een afbeelding de volgende wordt opgevraagd",
+                    "fr": "Combien de temps après une image la suivante est demandée",
+                    "it": "Quanto tempo dopo un'immagine viene richiesta la successiva",
+                    "es": "Cuánto tiempo después de una imagen se solicita la siguiente",
+                    "pl": "Jak długo po obrazie pobierany jest następny",
+                    "uk": "Через скільки після зображення запитується наступне",
+                    "zh-cn": "一张图像之后多久请求下一张"
+                },
+                "min": 100,
+                "max": 600000,
+                "step": 100,
+                "default": 3000
+            },
+            "pollingIntervalFull": {
+                "type": "number",
+                "label": {
+                    "en": "Polling interval in the dialog (ms)",
+                    "de": "Abrufintervall im Dialog (ms)",
+                    "ru": "Интервал опроса в диалоге (мс)",
+                    "pt": "Intervalo de consulta no diálogo (ms)",
+                    "nl": "Pollinginterval in het dialoogvenster (ms)",
+                    "fr": "Intervalle de scrutation dans la boîte de dialogue (ms)",
+                    "it": "Intervallo di polling nella finestra di dialogo (ms)",
+                    "es": "Intervalo de sondeo en el diálogo (ms)",
+                    "pl": "Interwał odpytywania w oknie dialogowym (ms)",
+                    "uk": "Інтервал опитування в діалозі (мс)",
+                    "zh-cn": "对话框中的轮询间隔 (毫秒)"
+                },
+                "min": 100,
+                "max": 600000,
+                "step": 100,
+                "default": 300
+            }
+        }
+    }
+}

@@ -13,7 +13,16 @@ export default [
         },
     },
     {
-        ignores: ['admin/**/*', 'node_modules/**/*', 'test/**/*', 'build/**/*', 'tmp/**/*', '.**/*'],
+        ignores: [
+            // own eslint config: cd src-webcomponents && npm run lint
+            'src-webcomponents/**/*',
+            'admin/**/*',
+            'node_modules/**/*',
+            'test/**/*',
+            'build/**/*',
+            'tmp/**/*',
+            '.**/*',
+        ],
     },
     {
         rules: {

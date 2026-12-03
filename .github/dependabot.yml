@@ -24,6 +24,22 @@ updates:
     cooldown:
       default-days: 7
 
+  # The web component (admin/webcomponents/onvif-camera.*) is built from its own package.json
+  - package-ecosystem: 'npm'
+    directory: '/src-webcomponents'
+    schedule:
+      interval: 'cron'
+      timezone: 'Europe/Berlin'
+      cronjob: '53 2 12 * *'
+    open-pull-requests-limit: 15
+    versioning-strategy: 'increase'
+    ignore:
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
