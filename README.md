@@ -390,7 +390,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 2.1.0 (2026-12-14)
 - (@GermanBluefox) Device manager: camera picture on the card, big view with PTZ, presets and events
 
 ### 2.0.0 (2026-12-03)
@@ -434,12 +434,6 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 ### 1.1.7 (2026-08-20)
 
 - (mcm1957) clean release built to fix missing tagging and github release
-
-### 1.1.6 (2026-08-08)
-
-- (TA2k) Faster reconnect after a camera reboot (detection in ~30-50s instead of ~4min)
-- (TA2k) Connection state now reflects the real reconnect instead of flipping back to true too early
-- (TA2k) Throttled the repeated event error log messages during a reboot
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 

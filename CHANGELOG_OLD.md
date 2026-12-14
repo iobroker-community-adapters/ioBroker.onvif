@@ -1,4 +1,10 @@
 # Older changes
+## 1.1.6 (2026-08-08)
+
+- (TA2k) Faster reconnect after a camera reboot (detection in ~30-50s instead of ~4min)
+- (TA2k) Connection state now reflects the real reconnect instead of flipping back to true too early
+- (TA2k) Throttled the repeated event error log messages during a reboot
+
 ## 1.1.5 (2026-08-06)
 
 - (copilot) Adapter requires node.js >= 22 now
