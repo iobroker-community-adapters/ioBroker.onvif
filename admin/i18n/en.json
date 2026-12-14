@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Also for cameras with a snapshot URL. Needs more CPU and takes longer",
     "Snapshot server": "Snapshot server",
     "Web adapter": "Web adapter",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "The login is saved, but the camera refuses it or does not answer. Details are in the log."
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "The login is saved, but the camera refuses it or does not answer. Details are in the log.",
+    "Up": "Up",
+    "Down": "Down",
+    "Left": "Left",
+    "Right": "Right",
+    "Zoom in": "Zoom in",
+    "Zoom out": "Zoom out",
+    "Home position": "Home position",
+    "Positions": "Positions",
+    "Doorbell": "Doorbell",
+    "Person": "Person",
+    "Face": "Face",
+    "Vehicle": "Vehicle",
+    "Animal": "Animal",
+    "Package": "Package",
+    "Motion": "Motion",
+    "active": "active"
 }

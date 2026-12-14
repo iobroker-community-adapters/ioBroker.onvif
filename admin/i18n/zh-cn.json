@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "也适用于具有快照 URL 的摄像头。占用更多 CPU，耗时更长",
     "Snapshot server": "快照服务器",
     "Web adapter": "Web 适配器",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "登录信息已保存，但摄像头拒绝了它或没有响应。详细信息见日志。"
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "登录信息已保存，但摄像头拒绝了它或没有响应。详细信息见日志。",
+    "Up": "向上",
+    "Down": "向下",
+    "Left": "向左",
+    "Right": "向右",
+    "Zoom in": "放大",
+    "Zoom out": "缩小",
+    "Home position": "初始位置",
+    "Positions": "预置位",
+    "Doorbell": "门铃",
+    "Person": "人员",
+    "Face": "人脸",
+    "Vehicle": "车辆",
+    "Animal": "动物",
+    "Package": "包裹",
+    "Motion": "移动",
+    "active": "活动"
 }

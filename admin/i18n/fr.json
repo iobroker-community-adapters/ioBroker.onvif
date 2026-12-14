@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Aussi pour les caméras avec une URL d'instantané. Demande plus de CPU et prend plus de temps",
     "Snapshot server": "Serveur d'instantanés",
     "Web adapter": "Adaptateur web",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Les identifiants sont enregistrés, mais la caméra les refuse ou ne répond pas. Les détails sont dans le journal."
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Les identifiants sont enregistrés, mais la caméra les refuse ou ne répond pas. Les détails sont dans le journal.",
+    "Up": "Haut",
+    "Down": "Bas",
+    "Left": "Gauche",
+    "Right": "Droite",
+    "Zoom in": "Zoom avant",
+    "Zoom out": "Zoom arrière",
+    "Home position": "Position initiale",
+    "Positions": "Positions",
+    "Doorbell": "Sonnette",
+    "Person": "Personne",
+    "Face": "Visage",
+    "Vehicle": "Véhicule",
+    "Animal": "Animal",
+    "Package": "Colis",
+    "Motion": "Mouvement",
+    "active": "actif"
 }

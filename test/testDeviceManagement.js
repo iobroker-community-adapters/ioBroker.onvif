@@ -35,7 +35,28 @@ function setup() {
       common: { name: 'Other 10.0.0.3:80' },
       native: { id: 'other_80', ip: '10.0.0.3', port: 80, credentialId: 'system.credentials.cams', encrypted: true },
     },
+    'cam_80.remote.gotoPreset': {
+      _id: 'onvif.0.cam_80.remote.gotoPreset',
+      type: 'state',
+      common: { type: 'string', states: { '001': 'Gate', '002': 'Door' } },
+      native: {},
+    },
   };
+  // the events as Reolink sends them: a state appears with the first event
+  const event = (topic, type) => ({ _id: `onvif.0.cam_80.events.${topic}`, type: 'state', common: { type } });
+  const events = {};
+  for (const [topic, type] of [
+    ['VideoSource/MotionAlarm', 'boolean'],
+    ['RuleEngine/CellMotionDetector/Motion', 'boolean'],
+    ['RuleEngine/CellMotionDetector/Motion_Rule', 'string'],
+    ['RuleEngine/MyRuleDetector/PeopleDetect', 'boolean'],
+    ['RuleEngine/MyRuleDetector/VehicleDetect', 'boolean'],
+    ['RuleEngine/MyRuleDetector/Non_Motor_VehicleDetect', 'boolean'],
+    ['RuleEngine/MyRuleDetector/DogCatDetect', 'boolean'],
+    ['RuleEngine/MyRuleDetector/Visitor', 'boolean'],
+  ]) {
+    events[`onvif.0.cam_80.events.${topic}`] = event(topic, type);
+  }
   const adapter = new EventEmitter();
   Object.assign(adapter, {
     name: 'onvif',
@@ -45,6 +66,12 @@ function setup() {
     deviceNatives: { cam_80: { ...objects.cam_80.native, password: 'secret' } },
     getDevicesAsync: async () => Object.values(objects),
     getObjectAsync: async (id) => objects[id],
+    getForeignObjectsAsync: async (pattern) => (pattern === 'onvif.0.cam_80.events.*' ? events : {}),
+    getSnapshotDataUrl: async (id) => (id === 'cam_80' ? 'data:image/jpeg;base64,AAA=' : ''),
+    ptzButton: async (id, command, value) => {
+      calls.push(['ptzButton', id, command, value]);
+      return command === 'ptzZoomIn' ? { error: 'The camera did not accept it' } : { result: 'moving' };
+    },
     getStateAsync: async (id) => (id === 'cam_80.infos.deviceInformation.manufacturer' ? { val: 'Vendor' } : null),
     addCamera: async (ip, port, login) => {
       calls.push(['addCamera', ip, port, login]);
@@ -131,6 +158,86 @@ describe('Device manager', () => {
     adapter.deviceNatives.cam_80.ptz = true;
     const details = await dm.getDeviceDetails('cam_80');
     assert.equal(details.schema.items._live.url, 'adapter/onvif/live.html?instance=onvif.0&id=cam_80&ptz=1');
+  });
+
+  it('shows the camera with its picture and its events, without PTZ', async () => {
+    const { dm } = setup();
+    const [cam, other] = await loadCards(dm);
+    assert.equal(other.controls, undefined);
+    const picture = cam.controls.find((c) => c.role === 'link.camera');
+    assert.equal(picture.type, 'info');
+    assert.equal(picture.needsConnection, true);
+    assert.equal(picture.refreshInterval, 10000);
+    const state = await picture.getStateHandler('cam_80');
+    assert.equal(state.val, 'data:image/jpeg;base64,AAA=');
+    assert.ok(state.ts > 0);
+    assert.equal(cam.controls.filter((c) => c.role?.startsWith('button.camera')).length, 0);
+
+    const roles = Object.fromEntries(cam.controls.filter((c) => c.role?.startsWith('sensor.')).map((c) => [c.role, c]));
+    assert.deepEqual(Object.keys(roles).sort(), [
+      'sensor.doorbell',
+      'sensor.motion',
+      'sensor.motion.animal',
+      'sensor.motion.person',
+      'sensor.motion.vehicle',
+    ]);
+    // the cell motion detector before the motion alarm, the bicycles are no vehicles
+    assert.equal(roles['sensor.motion'].stateId, 'onvif.0.cam_80.events.RuleEngine/CellMotionDetector/Motion');
+    assert.equal(roles['sensor.motion.vehicle'].stateId, 'onvif.0.cam_80.events.RuleEngine/MyRuleDetector/VehicleDetect');
+    assert.equal(roles['sensor.doorbell'].stateId, 'onvif.0.cam_80.events.RuleEngine/MyRuleDetector/Visitor');
+    assert.equal(roles['sensor.motion.person'].label.de, 'Person');
+    assert.equal(roles['sensor.motion.animal'].label.de, 'Tier');
+    // events stay visible while the camera is offline: when each one was last
+    assert.equal(roles['sensor.motion'].needsConnection, undefined);
+  });
+
+  it('takes a picture of an ffmpeg camera on the card only on request', async () => {
+    const { adapter, dm } = setup();
+    delete adapter.deviceNatives.cam_80.snapshotUrl;
+    const [cam] = await loadCards(dm);
+    assert.equal(cam.controls.find((c) => c.role === 'link.camera').refreshInterval, 0);
+  });
+
+  it('moves a PTZ camera with its buttons and presets', async () => {
+    const { adapter, dm, calls } = setup();
+    adapter.deviceNatives.cam_80.ptz = true;
+    const [cam] = await loadCards(dm);
+    const byRole = Object.fromEntries(cam.controls.map((c) => [c.role, c]));
+    for (const role of ['up', 'down', 'left', 'right', 'zoomin', 'zoomout', 'home']) {
+      assert.equal(byRole[`button.camera.${role}`].type, 'button', role);
+      assert.equal(byRole[`button.camera.${role}`].needsConnection, true, role);
+    }
+    assert.equal(byRole['button.camera.left'].label.de, 'Links');
+
+    const left = byRole['button.camera.left'];
+    const moved = await left.handler('cam_80', left.id, true);
+    assert.equal(moved.val, true);
+    await left.handler('cam_80', left.id, false);
+    assert.deepEqual(calls.slice(0, 2), [
+      ['ptzButton', 'cam_80', 'ptzLeft', true],
+      ['ptzButton', 'cam_80', 'ptzLeft', false],
+    ]);
+    const refused = await byRole['button.camera.zoomin'].handler('cam_80', 'ptzZoomIn', true);
+    assert.equal(refused.error.message, 'The camera did not accept it');
+
+    const presets = byRole['level.camera.ptz'];
+    assert.equal(presets.type, 'select');
+    assert.deepEqual(presets.options, [
+      { value: '001', label: 'Gate' },
+      { value: '002', label: 'Door' },
+    ]);
+    await presets.handler('cam_80', presets.id, '002');
+    assert.deepEqual(calls.at(-1), ['ptzButton', 'cam_80', 'gotoPreset', '002']);
+    await byRole['button.camera.home'].handler('cam_80', 'gotoHomePosition', true);
+    assert.deepEqual(calls.at(-1), ['ptzButton', 'cam_80', 'gotoHomePosition', true]);
+  });
+
+  it('has no home button for a camera without a home position', async () => {
+    const { adapter, dm } = setup();
+    Object.assign(adapter.deviceNatives.cam_80, { ptz: true, ptzHome: false });
+    const [cam] = await loadCards(dm);
+    assert.ok(cam.controls.some((c) => c.role === 'button.camera.left'));
+    assert.ok(!cam.controls.some((c) => c.role === 'button.camera.home'));
   });
 
   it('adds a camera with the password of the settings if none is entered', async () => {

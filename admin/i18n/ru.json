@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Также для камер с URL снимка. Требует больше ресурсов процессора и времени",
     "Snapshot server": "Сервер снимков",
     "Web adapter": "Адаптер web",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Данные входа сохранены, но камера их отклоняет или не отвечает. Подробности в журнале."
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Данные входа сохранены, но камера их отклоняет или не отвечает. Подробности в журнале.",
+    "Up": "Вверх",
+    "Down": "Вниз",
+    "Left": "Влево",
+    "Right": "Вправо",
+    "Zoom in": "Приблизить",
+    "Zoom out": "Отдалить",
+    "Home position": "Исходное положение",
+    "Positions": "Позиции",
+    "Doorbell": "Звонок",
+    "Person": "Человек",
+    "Face": "Лицо",
+    "Vehicle": "Транспорт",
+    "Animal": "Животное",
+    "Package": "Посылка",
+    "Motion": "Движение",
+    "active": "активно"
 }

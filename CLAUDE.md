@@ -129,6 +129,16 @@ they are: `xmlEscape()`. `remote.gotoPreset` gets the presets as `common.states`
 SOAP fault): `home` is refused then, and the answer to `presets` carries `home: false`, from which the live view and
 the web component hide their home button.
 
+### Device manager camera
+
+The card of a connected camera carries controls with camera roles of dm-utils (>= 3.3): `link.camera` (picture via
+`getSnapshotDataUrl()`; `refreshInterval` 0 for ffmpeg cameras), `button.camera.*` and `level.camera.ptz` (presets from
+`remote.gotoPreset` `common.states`) for a PTZ camera, and `sensor.*` for the boolean `events.*` states, mapped by topic
+(`EVENTS` in deviceManagement.ts: PeopleDetect → person, Visitor → doorbell, CellMotionDetector before MotionAlarm,
+Non_Motor_VehicleDetect skipped). New GUIs show the picture with the events and open a big view with PTZ; older GUIs
+ignore `role`, so `customInfo` keeps the `imageSendTo` picture. PTZ goes through `ptzButton()`: `true` = one step of
+`remote.ptzStep`, again within a second (a held button repeats every 400 ms) = 1 s more, `false` = stop.
+
 ### Web component
 
 `<iob-onvif-camera>` (`@iobroker/web-components`, base class `IobWebComponent`) runs in the browser of the host

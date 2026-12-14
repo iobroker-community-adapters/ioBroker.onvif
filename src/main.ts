@@ -241,6 +241,8 @@ function onvifRequest<T = unknown>(
 export class Onvif extends utils.Adapter {
     /** the cameras connected since the start, by device id: user and password usable (decrypted) */
     public deviceNatives: Record<string, DeviceNative> = {};
+    /** the last PTZ button of the device manager per camera: when it came, to tell a held one from a click */
+    private ptzButtons = new Map<string, { command: string; at: number }>();
     private readonly snapshotRequests = new WeakMap<DeviceNative, SnapshotRequest>();
     /** cameras that refused the login, by device id: not contacted again before `until` */
     private readonly loginBlocked = new Map<string, { failures: number; until: number }>();
@@ -629,6 +631,35 @@ export class Onvif extends utils.Adapter {
             }
             return { error: errorText(e) || 'The camera did not accept it' };
         }
+    }
+
+    /**
+     * A PTZ button or the presets of the device manager. `true` moves one step (remote.ptzStep at remote.ptzSpeed),
+     * like the states remote.ptzLeft ...; a held button sends it again every 400 ms, and then each one lasts a
+     * second, so the move goes on smoothly and stops by itself when the page is closed. `false`: let go, stop.
+     *
+     * @param id device id
+     * @param command the name of the state remote.* that does the same: ptzLeft ..., gotoHomePosition, gotoPreset
+     * @param value true or false; for gotoPreset the token of the preset
+     */
+    public async ptzButton(id: string, command: string, value: ioBroker.StateValue): Promise<PtzAnswer> {
+        if (value === false) {
+            this.ptzButtons.delete(id);
+            return this.ptz({ id, action: 'stop' });
+        }
+        const message = await this.ptzMessageOfState(id, command, value);
+        if (!message) {
+            return { error: `Unknown PTZ command ${command}` };
+        }
+        if (message.action === 'move') {
+            const last = this.ptzButtons.get(id);
+            const now = Date.now();
+            if (last?.command === command && now - last.at < PTZ_MOVE_MS) {
+                message.time = PTZ_MOVE_MS;
+            }
+            this.ptzButtons.set(id, { command, at: now });
+        }
+        return this.ptz(message);
     }
 
     /**
@@ -1820,6 +1851,22 @@ export class Onvif extends utils.Adapter {
         });
     }
 
+    /**
+     * A picture of the camera as a data URL, '' if there is none (not connected, the camera does not answer).
+     *
+     * @param id device id
+     */
+    public async getSnapshotDataUrl(id: string): Promise<string> {
+        if (!this.deviceNatives[id]) {
+            return '';
+        }
+        const snapshot = await this.getSnapshot(id).catch((e: Error) => {
+            this.log.warn(`Cannot get a snapshot of ${id}: ${e.message}`);
+            return undefined;
+        });
+        return snapshot ? `data:image/jpeg;base64,${Buffer.from(snapshot).toString('base64')}` : '';
+    }
+
     private async getSnapshot(id: string): Promise<Buffer | undefined> {
         const native = this.deviceNatives[id];
         if (!native) {
@@ -2303,16 +2350,7 @@ export class Onvif extends utils.Adapter {
                 // for the settings and the device manager (imageSendTo, live view): always answers
                 const message = obj.message as GetSnapshotMessage;
                 const id = typeof obj.message === 'string' ? obj.message : message.id;
-                let url = '';
-                if (id && this.deviceNatives[id]) {
-                    const snapshot = await this.getSnapshot(id).catch((e: Error) => {
-                        this.log.warn(`Cannot get a snapshot of ${id}: ${e.message}`);
-                        return undefined;
-                    });
-                    if (snapshot) {
-                        url = `data:image/jpeg;base64,${Buffer.from(snapshot).toString('base64')}`;
-                    }
-                }
+                const url = id ? await this.getSnapshotDataUrl(id) : '';
                 if (obj.callback) {
                     this.sendTo(obj.from, obj.command, url, obj.callback);
                 }

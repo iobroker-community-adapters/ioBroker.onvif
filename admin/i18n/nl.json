@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Ook voor camera's met een snapshot-URL. Kost meer CPU en duurt langer",
     "Snapshot server": "Snapshotserver",
     "Web adapter": "Web-adapter",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "De login is opgeslagen, maar de camera weigert hem of antwoordt niet. Details staan in het log."
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "De login is opgeslagen, maar de camera weigert hem of antwoordt niet. Details staan in het log.",
+    "Up": "Omhoog",
+    "Down": "Omlaag",
+    "Left": "Links",
+    "Right": "Rechts",
+    "Zoom in": "Inzoomen",
+    "Zoom out": "Uitzoomen",
+    "Home position": "Startpositie",
+    "Positions": "Posities",
+    "Doorbell": "Deurbel",
+    "Person": "Persoon",
+    "Face": "Gezicht",
+    "Vehicle": "Voertuig",
+    "Animal": "Dier",
+    "Package": "Pakket",
+    "Motion": "Beweging",
+    "active": "actief"
 }

@@ -69,5 +69,21 @@
     "Also for cameras with a snapshot URL. Needs more CPU and takes longer": "Także dla kamer z adresem URL migawki. Wymaga więcej CPU i trwa dłużej",
     "Snapshot server": "Serwer migawek",
     "Web adapter": "Adapter web",
-    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Dane logowania zostały zapisane, ale kamera je odrzuca lub nie odpowiada. Szczegóły są w logu."
+    "The login is saved, but the camera refuses it or does not answer. Details are in the log.": "Dane logowania zostały zapisane, ale kamera je odrzuca lub nie odpowiada. Szczegóły są w logu.",
+    "Up": "W górę",
+    "Down": "W dół",
+    "Left": "W lewo",
+    "Right": "W prawo",
+    "Zoom in": "Przybliż",
+    "Zoom out": "Oddal",
+    "Home position": "Pozycja wyjściowa",
+    "Positions": "Pozycje",
+    "Doorbell": "Dzwonek",
+    "Person": "Osoba",
+    "Face": "Twarz",
+    "Vehicle": "Pojazd",
+    "Animal": "Zwierzę",
+    "Package": "Paczka",
+    "Motion": "Ruch",
+    "active": "aktywne"
 }
