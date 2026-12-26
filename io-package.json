@@ -3,6 +3,19 @@
     "name": "onvif",
     "version": "2.1.0",
     "news": {
+      "NEXT": {
+        "en": "Fixed: the source of an event overwrote its value for a moment, it has its own state now\nThe states of events have the type of their value again, so the device manager shows person, vehicle, animal etc.\nThe objects of events are not rewritten with every event",
+        "de": "Behoben: Die Quelle eines Ereignisses überschrieb kurz dessen Wert, sie hat jetzt einen eigenen Datenpunkt\nDie Datenpunkte der Ereignisse haben wieder den Typ ihres Wertes, daher zeigt der Geräte-Manager Person, Fahrzeug, Tier usw.\nDie Objekte der Ereignisse werden nicht mehr bei jedem Ereignis neu geschrieben",
+        "ru": "Исправлено: источник события на мгновение перезаписывал его значение, теперь у него есть собственное состояние\nСостояния событий снова имеют тип своего значения, поэтому менеджер устройств показывает человека, автомобиль, животное и т. д.\nОбъекты событий больше не перезаписываются при каждом событии",
+        "pt": "Corrigido: a origem de um evento substituía o seu valor por um momento, agora tem o seu próprio estado\nOs estados dos eventos têm novamente o tipo do seu valor, por isso o gerenciador de dispositivos mostra pessoa, veículo, animal etc.\nOs objetos dos eventos não são mais regravados a cada evento",
+        "nl": "Opgelost: de bron van een gebeurtenis overschreef kort de waarde ervan, ze heeft nu een eigen datapunt\nDe datapunten van gebeurtenissen hebben weer het type van hun waarde, daarom toont apparaatbeheer persoon, voertuig, dier enz.\nDe objecten van gebeurtenissen worden niet meer bij elke gebeurtenis herschreven",
+        "fr": "Corrigé : la source d'un événement écrasait brièvement sa valeur, elle a maintenant son propre état\nLes états des événements ont de nouveau le type de leur valeur, le gestionnaire de périphériques affiche donc personne, véhicule, animal, etc.\nLes objets des événements ne sont plus réécrits à chaque événement",
+        "it": "Corretto: l'origine di un evento ne sovrascriveva per un momento il valore, ora ha un proprio stato\nGli stati degli eventi hanno di nuovo il tipo del loro valore, quindi la gestione dispositivi mostra persona, veicolo, animale ecc.\nGli oggetti degli eventi non vengono più riscritti a ogni evento",
+        "es": "Corregido: el origen de un evento sobrescribía por un momento su valor, ahora tiene su propio estado\nLos estados de los eventos vuelven a tener el tipo de su valor, por lo que el gestor de dispositivos muestra persona, vehículo, animal, etc.\nLos objetos de los eventos ya no se reescriben con cada evento",
+        "pl": "Naprawiono: źródło zdarzenia na chwilę nadpisywało jego wartość, teraz ma własny stan\nStany zdarzeń mają znowu typ swojej wartości, dlatego menedżer urządzeń pokazuje osobę, pojazd, zwierzę itd.\nObiekty zdarzeń nie są już zapisywane na nowo przy każdym zdarzeniu",
+        "uk": "Виправлено: джерело події на мить перезаписувало її значення, тепер воно має власний стан\nСтани подій знову мають тип свого значення, тому менеджер пристроїв показує людину, автомобіль, тварину тощо.\nОбʼєкти подій більше не перезаписуються з кожною подією",
+        "zh-cn": "修复：事件的来源会短暂覆盖事件的值，现在来源有自己的状态\n事件的状态重新具有其值的类型，因此设备管理器会显示人员、车辆、动物等\n事件的对象不再随每个事件重写"
+      },
       "2.1.0": {
         "en": "Device manager: camera picture on the card, big view with PTZ, presets and events",
         "de": "Device Manager: Kamerabild auf der Karte, große Ansicht mit PTZ, Positionen und Ereignissen",
