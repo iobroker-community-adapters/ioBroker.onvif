@@ -390,6 +390,11 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (@GermanBluefox) Fixed: the source of an event overwrote its value for a moment, e.g. in `events.VideoSource/MotionAlarm`; the source has its own state now, e.g. `events.VideoSource/MotionAlarm_Source`
+- (@GermanBluefox) The states of events have the type of their value again instead of `mixed`, so the device manager shows person, vehicle, animal etc.
+- (@GermanBluefox) The objects of events are not rewritten with every event
+
 ### 2.1.0 (2026-12-14)
 - (@GermanBluefox) Device manager: camera picture on the card, big view with PTZ, presets and events
 
