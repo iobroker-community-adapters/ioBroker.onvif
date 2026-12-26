@@ -1,9 +1,9 @@
 {
   "common": {
     "name": "onvif",
-    "version": "2.1.0",
+    "version": "2.1.1",
     "news": {
-      "NEXT": {
+      "2.1.1": {
         "en": "Fixed: the source of an event overwrote its value for a moment, it has its own state now\nThe states of events have the type of their value again, so the device manager shows person, vehicle, animal etc.\nThe objects of events are not rewritten with every event",
         "de": "Behoben: Die Quelle eines Ereignisses überschrieb kurz dessen Wert, sie hat jetzt einen eigenen Datenpunkt\nDie Datenpunkte der Ereignisse haben wieder den Typ ihres Wertes, daher zeigt der Geräte-Manager Person, Fahrzeug, Tier usw.\nDie Objekte der Ereignisse werden nicht mehr bei jedem Ereignis neu geschrieben",
         "ru": "Исправлено: источник события на мгновение перезаписывал его значение, теперь у него есть собственное состояние\nСостояния событий снова имеют тип своего значения, поэтому менеджер устройств показывает человека, автомобиль, животное и т. д.\nОбъекты событий больше не перезаписываются при каждом событии",
@@ -93,19 +93,6 @@
         "pl": "Szybsze ponowne połączenie po restarcie kamery\nStan połączenia odzwierciedla teraz rzeczywiste ponowne połączenie\nOgraniczono powtarzające się komunikaty o błędach zdarzeń w dzienniku",
         "uk": "Швидше повторне підключення після перезавантаження камери\nСтан підключення тепер відображає реальне повторне підключення\nОбмежено повторювані повідомлення про помилки подій у журналі",
         "zh-cn": "摄像头重启后更快重新连接\n连接状态现在反映真实的重新连接\n限制重复的事件错误日志消息"
-      },
-      "1.1.5": {
-        "en": "Reconnect flow improved\nAdapter requires node.js >= 22 now",
-        "de": "Wiederverbindungsprozess verbessert\nDer Adapter benötigt jetzt Node.js >= 22.",
-        "ru": "Улучшен поток повторного подключения\nДля работы адаптера требуется Node.js версии >= 22.",
-        "pt": "Fluxo de reconexão aprimorado\nO adaptador agora requer Node.js >= 22.",
-        "nl": "De verbindingsstroom is verbeterd\nDe adapter vereist nu Node.js versie 22 of hoger.",
-        "fr": "Amélioration du flux de reconnexion\nL'adaptateur nécessite désormais Node.js >= 22.",
-        "it": "Riconnessione del flusso migliorata\nL'adattatore ora richiede Node.js >= 22",
-        "es": "El flujo de reconexión ha mejorado.\nEl adaptador ahora requiere node.js >= 22.",
-        "pl": "Ulepszony przepływ ponownego łączenia\nAdapter wymaga teraz node.js >= 22",
-        "uk": "Покращено процес повторного підключення\nАдаптер тепер вимагає node.js >= 22",
-        "zh-cn": "重新连接流程得到改善\n适配器现在需要 node.js 版本 >= 22。"
       }
     },
     "titleLang": {

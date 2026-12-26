@@ -1,4 +1,8 @@
 # Older changes
+## 1.1.7 (2026-08-20)
+
+- (mcm1957) clean release built to fix missing tagging and github release
+
 ## 1.1.6 (2026-08-08)
 
 - (TA2k) Faster reconnect after a camera reboot (detection in ~30-50s instead of ~4min)

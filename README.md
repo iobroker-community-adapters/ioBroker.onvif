@@ -390,7 +390,7 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
-### **WORK IN PROGRESS**
+### 2.1.1 (2026-12-26)
 - (@GermanBluefox) Fixed: the source of an event overwrote its value for a moment, e.g. in `events.VideoSource/MotionAlarm`; the source has its own state now, e.g. `events.VideoSource/MotionAlarm_Source`
 - (@GermanBluefox) The states of events have the type of their value again instead of `mixed`, so the device manager shows person, vehicle, animal etc.
 - (@GermanBluefox) The objects of events are not rewritten with every event
@@ -435,10 +435,6 @@ on('onvif.0.192_168_178_100_80.events.RuleEngine/CellMotionDetector/Motion', (ob
 - (TA2k) Fixed reconnect loop: the watchdog now only rebuilds on non-retryable event errors, so cameras that periodically reset the event socket ("socket hang up") are left to the onvif library's own retry instead of reconnecting every 30s
 - (TA2k) Retryable event errors are logged at debug instead of warn and no longer flip the connection state
 - (TA2k) Updated onvif to 0.8.2 and dev dependencies
-
-### 1.1.7 (2026-08-20)
-
-- (mcm1957) clean release built to fix missing tagging and github release
 
 [Older changelogs can be found there](CHANGELOG_OLD.md)
 
