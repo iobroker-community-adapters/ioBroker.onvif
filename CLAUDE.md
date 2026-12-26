@@ -80,7 +80,9 @@ are sent with the message `manualSearch`.
 ### Events and watchdog
 
 Attaching the first `event` listener starts the pull-point loop of the `onvif` library. Every event becomes
-`events.<topic>` (topic after `:` with `.` → `_`, simple items with several values get `_<name>`).
+`events.<topic>` (topic after `:` with `.` → `_`, simple items with several values get `_<name>`). A single source
+item gets `_<name>` too if the data has a single value: that one owns `events.<topic>`. Objects are written only when
+they are new or their type changes, not with every event; a `mixed` left by 2.1.0 is corrected with the first event.
 
 The library's pull loop dies silently on errors it does not retry (camera reboot). `checkCameras()` runs every 30 s
 and rebuilds a camera (`rebuildCamera()`: new `Cam`, new listeners) when it was silent > 100 s, or > 20 s after a

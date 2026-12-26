@@ -93,6 +93,7 @@ Commands (sendTo onvif.0):
 States (onvif.0.<id>.*):
 - events.<topic>: the events of the camera as it sends them, e.g. events.RuleEngine/CellMotionDetector/Motion
   (true while there is motion), events.VideoSource/MotionAlarm; a state appears when the event came once.
+  events.<topic>_<name>: further values, e.g. events.VideoSource/MotionAlarm_Source (the token of the video source).
 - connection: the camera answers.
 - infos.*: device information, profiles, presets (infos.presets), stream URIs (infos.streamUris.<profile>.
   snapshotUrl.uri / live_stream_tcp.uri), read at the start or with remote.Refresh.
@@ -248,6 +249,8 @@ export class Onvif extends utils.Adapter {
     private readonly loginBlocked = new Map<string, { failures: number; until: number }>();
     /** cameras whose infos were read since the start: one connected only later reads them then */
     private readonly infosRead = new Set<string>();
+    /** event states written since the start: the type of each is checked anew with its first event */
+    private readonly eventsSeen = new Set<string>();
     /** the running PTZ moves by device id: the speeds, and the timer that stops the camera */
     private readonly ptzMoves = new Map<string, { key: string; timer: ioBroker.Timeout | undefined }>();
     /** the connected cameras by hostname (and by IP after a reconnect) */
@@ -1173,7 +1176,10 @@ export class Onvif extends utils.Adapter {
                 if (typeof sourceValue === 'object') {
                     sourceValue = JSON.stringify(sourceValue);
                 }
-                await this.setEventState(device, id, sourceName, sourceValue);
+                // a single value of the data gets the state of the topic: the source must not overwrite it
+                const data = event.message.message.data;
+                const taken = data?.simpleItem ? !Array.isArray(data.simpleItem) : !!data?.elementItem;
+                await this.setEventState(device, taken ? `${id}_${sourceName}` : id, sourceName, sourceValue);
             }
         }
         if (event.message.message.data && event.message.message.data.simpleItem) {
@@ -1207,29 +1213,40 @@ export class Onvif extends utils.Adapter {
         }
     }
 
+    /**
+     * Writes a value of an event. The object is only written if it is new or its type changes: not with every event.
+     *
+     * @param device the camera
+     * @param id the state below `events`
+     * @param name the name of the value in the event
+     * @param value the value from the XML of the camera: string, number or boolean
+     */
     private async setEventState(device: CameraDevice, id: string, name: string, value: unknown): Promise<void> {
-        // the values come from the XML of the camera: string, number or boolean
-        let type = typeof value as ioBroker.CommonType;
-        const eventState = await this.getObjectAsync(`${device.native.id}.events.${id}`);
-        if (eventState && eventState.common) {
-            const eventStateType = (eventState.common as ioBroker.StateCommon).type;
-            if (eventStateType !== type) {
-                type = 'mixed';
-            }
-        }
+        const stateId = `${device.native.id}.events.${id}`;
+        const valueType = typeof value as ioBroker.CommonType;
+        const stored = await this.getObjectAsync(stateId);
+        const storedType = (stored?.common as ioBroker.StateCommon | undefined)?.type;
+        // up to 2.1.0 the source and the value shared a state, which made it "mixed": the first event corrects it
+        const first = !this.eventsSeen.has(stateId);
+        this.eventsSeen.add(stateId);
+        const type = !storedType || storedType === valueType || (first && storedType === 'mixed') ? valueType : 'mixed';
 
-        await this.extendObject(`${device.native.id}.events.${id}`, {
-            type: 'state',
-            common: {
-                name: name,
-                type: type,
-                role: 'state',
-                read: true,
-                write: false,
-            },
-            native: {},
-        });
-        await this.setState(`${device.native.id}.events.${id}`, value as ioBroker.StateValue, true);
+        if (!stored) {
+            await this.extendObject(stateId, {
+                type: 'state',
+                common: {
+                    name,
+                    type,
+                    role: 'state',
+                    read: true,
+                    write: false,
+                },
+                native: {},
+            });
+        } else if (storedType !== type) {
+            await this.extendObject(stateId, { common: { type } });
+        }
+        await this.setState(stateId, value as ioBroker.StateValue, true);
     }
 
     private sendSentry(event: unknown): void {
