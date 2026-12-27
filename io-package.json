@@ -1,9 +1,9 @@
 {
   "common": {
     "name": "onvif",
-    "version": "2.1.1",
+    "version": "2.1.2",
     "news": {
-      "NEXT": {
+      "2.1.2": {
         "en": "Fixed: the source of an event overwrote its value for a moment, it has its own state now\nThe states of events have the type of their value again, so the device manager shows person, vehicle, animal etc.\nThe objects of events are not rewritten with every event",
         "de": "Behoben: Die Quelle eines Ereignisses überschrieb kurz dessen Wert, sie hat jetzt einen eigenen Datenpunkt\nDie Datenpunkte der Ereignisse haben wieder den Typ ihres Wertes, daher zeigt der Geräte-Manager Person, Fahrzeug, Tier usw.\nDie Objekte der Ereignisse werden nicht mehr bei jedem Ereignis neu geschrieben",
         "ru": "Исправлено: источник события на мгновение перезаписывал его значение, теперь у него есть собственное состояние\nСостояния событий снова имеют тип своего значения, поэтому менеджер устройств показывает человека, автомобиль, животное и т. д.\nОбъекты событий больше не перезаписываются при каждом событии",

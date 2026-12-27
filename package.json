@@ -1,6 +1,6 @@
 {
   "name": "iobroker.onvif",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Adapter for onvif cameras",
   "author": "TA2k <tombox2020@gmail.com>",
   "contributors": [
